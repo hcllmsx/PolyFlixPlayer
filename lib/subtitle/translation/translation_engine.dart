@@ -25,6 +25,7 @@ class TranslationLanguage {
     required this.name,
     required this.baiduCode,
     required this.azureCode,
+    required this.hyMtName,
   });
 
   /// 标准统一代码（如 zh-Hans, en, ja）。
@@ -39,6 +40,9 @@ class TranslationLanguage {
   /// 微软 Azure 翻译对应的语言代码。
   final String azureCode;
 
+  /// Hy-MT3 提示词使用的中文语言全称（官方要求用完整语言名，不能用代码）。
+  final String hyMtName;
+
   /// 支持的目标语言列表。
   static const List<TranslationLanguage> supportedLanguages = [
     TranslationLanguage(
@@ -46,84 +50,98 @@ class TranslationLanguage {
       name: '简体中文',
       baiduCode: 'zh',
       azureCode: 'zh-Hans',
+      hyMtName: '简体中文',
     ),
     TranslationLanguage(
       code: 'zh-Hant',
       name: '繁体中文',
       baiduCode: 'cht',
       azureCode: 'zh-Hant',
+      hyMtName: '繁体中文',
     ),
     TranslationLanguage(
       code: 'en',
       name: '英语 (English)',
       baiduCode: 'en',
       azureCode: 'en',
+      hyMtName: '英语',
     ),
     TranslationLanguage(
       code: 'ja',
       name: '日语 (日本語)',
       baiduCode: 'jp',
       azureCode: 'ja',
+      hyMtName: '日语',
     ),
     TranslationLanguage(
       code: 'ko',
       name: '韩语 (한국어)',
       baiduCode: 'kor',
       azureCode: 'ko',
+      hyMtName: '韩语',
     ),
     TranslationLanguage(
       code: 'fr',
       name: '法语 (Français)',
       baiduCode: 'fra',
       azureCode: 'fr',
+      hyMtName: '法语',
     ),
     TranslationLanguage(
       code: 'de',
       name: '德语 (Deutsch)',
       baiduCode: 'de',
       azureCode: 'de',
+      hyMtName: '德语',
     ),
     TranslationLanguage(
       code: 'es',
       name: '西班牙语 (Español)',
       baiduCode: 'spa',
       azureCode: 'es',
+      hyMtName: '西班牙语',
     ),
     TranslationLanguage(
       code: 'ru',
       name: '俄语 (Русский)',
       baiduCode: 'ru',
       azureCode: 'ru',
+      hyMtName: '俄语',
     ),
     TranslationLanguage(
       code: 'it',
       name: '意大利语 (Italiano)',
       baiduCode: 'it',
       azureCode: 'it',
+      hyMtName: '意大利语',
     ),
     TranslationLanguage(
       code: 'pt',
       name: '葡萄牙语 (Português)',
       baiduCode: 'pt',
       azureCode: 'pt',
+      hyMtName: '葡萄牙语',
     ),
     TranslationLanguage(
       code: 'vi',
       name: '越南语 (Tiếng Việt)',
       baiduCode: 'vie',
       azureCode: 'vi',
+      hyMtName: '越南语',
     ),
     TranslationLanguage(
       code: 'th',
       name: '泰语 (ไทย)',
       baiduCode: 'th',
       azureCode: 'th',
+      hyMtName: '泰语',
     ),
     TranslationLanguage(
       code: 'ar',
       name: '阿拉伯语 (العربية)',
       baiduCode: 'ara',
       azureCode: 'ar',
+      hyMtName: '阿拉伯语',
     ),
   ];
 

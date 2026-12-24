@@ -22,7 +22,12 @@ class TranslationService {
   /// 根据全局配置动态构建当前选中的翻译引擎。
   TranslationEngine getActiveEngine() {
     if (aiTranslationMode.value == 'local') {
-      return LocalTranslationEngine(endpoint: aiLocalEndpoint.value);
+      final useEndpoint = aiLocalSubMode.value == 'endpoint';
+      return LocalTranslationEngine(
+        endpoint: useEndpoint ? aiLocalEndpoint.value : '',
+        modelFile: useEndpoint ? '' : aiLocalModelFile.value,
+        forceCpu: aiLocalForceCpu.value,
+      );
     }
 
     final provider = aiTranslationProvider.value;
@@ -144,6 +149,8 @@ class TranslationService {
     switch (engineId) {
       case 'azure':
         return 40; // Azure 原生支持最多 100 组，40 组兼顾稳定与并发
+      case 'local':
+        return 8; // 本地小模型一次 8 行兼顾推理速度与逐行对齐可靠性
       case 'baidu':
       default:
         return 25; // 百度建议单次 <6000 字节
@@ -155,6 +162,8 @@ class TranslationService {
       case 'baidu':
         // 百度个人免费版 QPS=1，设 1000ms 间隔保障不被 54003 拦截
         return 1000;
+      case 'local':
+        return 0; // 本地推理无需节流
       case 'azure':
       default:
         return 150;

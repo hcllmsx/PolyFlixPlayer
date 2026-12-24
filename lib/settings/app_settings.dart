@@ -36,6 +36,9 @@ const String _kAiAzureKey = 'aiAzureKey';
 const String _kAiAzureRegion = 'aiAzureRegion';
 const String _kAiAzureEndpoint = 'aiAzureEndpoint';
 const String _kAiLocalEndpoint = 'aiLocalEndpoint';
+const String _kAiLocalSubMode = 'aiLocalSubMode';
+const String _kAiLocalModelFile = 'aiLocalModelFile';
+const String _kAiLocalForceCpu = 'aiLocalForceCpu';
 const String _kAiTranslationProxyMode = 'aiTranslationProxyMode';
 const String _kAiTranslationCustomProxy = 'aiTranslationCustomProxy';
 const String _kAiTranslationVerifiedEngineKey = 'aiTranslationVerifiedEngineKey';
@@ -100,8 +103,19 @@ final ValueNotifier<String> aiTranslationProxyMode = ValueNotifier<String>('auto
 /// 用户自定义代理地址（如 127.0.0.1:10808）
 final ValueNotifier<String> aiTranslationCustomProxy = ValueNotifier<String>('');
 
-/// 本地翻译端点地址预留。
+/// 本地翻译的运行方式：
+/// - 'auto'     ：导入 GGUF 模型与 llama.cpp 引擎包，由应用按需自动拉起；
+/// - 'endpoint' ：连接用户已自行启动的 OpenAI 兼容本地服务（不导入模型/引擎）。
+final ValueNotifier<String> aiLocalSubMode = ValueNotifier<String>('auto');
+
+/// 自定义本地翻译服务地址（OpenAI 兼容 `/v1` 基址，仅 `aiLocalSubMode == 'endpoint'` 时使用）。
 final ValueNotifier<String> aiLocalEndpoint = ValueNotifier<String>('');
+
+/// 当前选用的本地翻译 GGUF 模型文件名（位于 models/translation/）。
+final ValueNotifier<String> aiLocalModelFile = ValueNotifier<String>('');
+
+/// 本地翻译强制使用 CPU 推理（即使装了 GPU 引擎包也加 `-ngl 0`）。
+final ValueNotifier<bool> aiLocalForceCpu = ValueNotifier<bool>(false);
 
 /// 最近一次测试通过并在用状态的翻译引擎配置特征键（指纹）。
 final ValueNotifier<String> aiTranslationVerifiedEngineKey = ValueNotifier<String>('');
@@ -183,6 +197,12 @@ Future<void> loadAppSettings() async {
   aiAzureRegion.value = (savedRegion.isEmpty || savedRegion == 'global') ? 'eastasia' : savedRegion;
   aiAzureEndpoint.value = store.getString(_kAiAzureEndpoint) ?? '';
   aiLocalEndpoint.value = store.getString(_kAiLocalEndpoint) ?? '';
+  // 兼容旧配置：没有子模式键但此前填过地址时，沿用「连接已有服务」
+  final savedLocalSubMode = store.getString(_kAiLocalSubMode);
+  aiLocalSubMode.value = savedLocalSubMode ??
+      (aiLocalEndpoint.value.trim().isNotEmpty ? 'endpoint' : 'auto');
+  aiLocalModelFile.value = store.getString(_kAiLocalModelFile) ?? '';
+  aiLocalForceCpu.value = store.getBool(_kAiLocalForceCpu, false);
   aiTranslationProxyMode.value = store.getString(_kAiTranslationProxyMode) ?? 'auto';
   aiTranslationCustomProxy.value = store.getString(_kAiTranslationCustomProxy) ?? '';
   aiTranslationVerifiedEngineKey.value = store.getString(_kAiTranslationVerifiedEngineKey) ?? '';
@@ -253,10 +273,29 @@ Future<void> setAiAzureCredentials({
   await AppStore.instance.setString(_kAiAzureEndpoint, endpoint);
 }
 
-/// 写入本地端点地址。
+/// 写入自定义本地翻译服务地址。
 Future<void> setAiLocalEndpoint(String value) async {
-  aiLocalEndpoint.value = value;
-  await AppStore.instance.setString(_kAiLocalEndpoint, value);
+  final clean = value.trim().replaceAll(RegExp(r'/+$'), '');
+  aiLocalEndpoint.value = clean;
+  await AppStore.instance.setString(_kAiLocalEndpoint, clean);
+}
+
+/// 写入当前选用的本地翻译模型文件名。
+Future<void> setAiLocalModelFile(String value) async {
+  aiLocalModelFile.value = value;
+  await AppStore.instance.setString(_kAiLocalModelFile, value);
+}
+
+/// 写入本地翻译运行方式（auto / endpoint）。
+Future<void> setAiLocalSubMode(String value) async {
+  aiLocalSubMode.value = value;
+  await AppStore.instance.setString(_kAiLocalSubMode, value);
+}
+
+/// 写入本地翻译强制 CPU 开关。
+Future<void> setAiLocalForceCpu(bool value) async {
+  aiLocalForceCpu.value = value;
+  await AppStore.instance.setBool(_kAiLocalForceCpu, value);
 }
 
 /// 写入在线翻译网络通道策略及自定义代理。

@@ -16,7 +16,7 @@
 - **智能识别双视频**：自动嗅探视频文件中的 PFLX 影藏标识，免解压、免重命名、无需密码，直接以流式方式解码播放隐藏视频，并支持一键提取导出。
 - **本地 AI 语音转录**：基于 Whisper 实现完全离线的音频识别与时间戳对齐，全程无需联网；内置模型规格对照表（tiny ~ large-v3），支持按需导入与切换。
 - **智能翻译与双语字幕**：
-  - 支持百度翻译（大模型 / 传统模式，可提取片名辅助翻译）与 Azure Translator；
+  - 支持本地离线翻译（腾讯混元 Hy-MT3 GGUF，基于 llama.cpp 引擎，完全无需联网与 API 密钥），以及百度翻译（大模型 / 传统模式，可提取片名辅助翻译）与 Azure Translator；
   - 支持内置字幕与 AI 字幕、原语与译语同屏上下对齐显示；
   - 支持将生成字幕导出为标准 SRT 文件（原语、译语、双语对照），支持字幕缓存清理。
 - **后台 AI 任务队列**：支持后台异步转录与“转录完成自动预约翻译”流水线，主页状态栏实时跟踪进度，支持任务持久化管理与取消。
@@ -35,7 +35,11 @@
   - 追求速度与轻量：`ggml-tiny-q5_1.bin` 或 `ggml-base.bin`；
   - 日常通用：`ggml-small.bin`；
   - 搭配 GPU 引擎包：`ggml-large-v3-turbo-q5_0.bin`。
-- **字幕翻译**：在「设置」→「AI 翻译设置」中填入百度翻译（APP ID 与密钥）或 Azure 翻译（密钥与区域）凭据后启用。
+- **字幕翻译**：在「设置」→「AI 翻译设置」中按需选择：
+  - **在线 API**：填入百度翻译（APP ID 与密钥）或 Azure 翻译（密钥与区域）凭据；
+  - **本地模型（离线）**：在「设置」→「AI 翻译设置」选择「本地模型」后，再二选一：
+    - **导入模型自动运行**（Windows 桌面端）：下载 `Hy-MT3-1.8B-GGUF`（ModelScope：`Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`，推荐 Q8_0 或 Q4_K_M）并「导入 GGUF 模型」，再导入 llama.cpp 官方预编译引擎包。引擎包位于 GitHub Releases 的 **Pre-releases**（`b` 开头的滚动标签，如 `b13683`），下载 `llama-bXXXXX-bin-win-cpu-x64.zip`（26MB，纯 CPU）或 `llama-bXXXXX-bin-win-vulkan-x64.zip`（30MB，显卡加速）；`v1.x` 正式版只含源码与 `nightly-tag.txt`，没有二进制包。应用按需自动启动 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭；
+    - **连接已有服务**（桌面 / Android）：自行启动已加载翻译模型的 OpenAI 兼容服务（如 `llama-server --jinja`），在「本地服务地址」填 `http://127.0.0.1:8080/v1` 即可，软件内无需导入模型或引擎包；Android 端填电脑局域网 IP（服务端需 `--host 0.0.0.0` 并放行防火墙）。
 
 ### Windows 端
 
@@ -97,5 +101,6 @@
 - [libmpv](https://mpv.io/) / [FFmpeg](https://ffmpeg.org/) - 核心音视频解码与流媒体处理
 - [whisper.cpp](https://github.com/ggml-org/whisper.cpp) / [whisper_ggml](https://pub.dev/packages/whisper_ggml) - 本地 Whisper 语音识别推理
 - [FFmpegKit](https://github.com/sk3llo/ffmpeg_kit_flutter) / [ffmpeg_kit_flutter_new_min](https://pub.dev/packages/ffmpeg_kit_flutter_new_min) - 音频提取与内置字幕流提取（LGPL-3.0，采用不含 GPL 编解码器的 `min` 变体）
+- [llama.cpp](https://github.com/ggml-org/llama.cpp) / [Hy-MT3](https://github.com/Tencent-Hunyuan/Hy-MT3) - 本地 GGUF 推理与多语言翻译模型（Apache-2.0）
 
 本仓库 [`third_party/`](third_party) 目录内置了 `whisper_ggml` 与 `media_kit_libs_android_video` 的源码副本（均为 MIT 许可，版权归各自作者所有），原始 `LICENSE` 与版权声明已随源码保留。

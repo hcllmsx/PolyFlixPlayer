@@ -144,7 +144,9 @@ abstract final class NativeFileHelper {
   //
   //   %LOCALAPPDATA%\PolyFlixPlayer\   ← 持久数据，不受临时目录清理影响
   //   ├── models\whisper\              ← Whisper ASR 模型
-  //   └── engine\                      ← 识别引擎包（CUDA / Vulkan，见 EnginePackManager）
+  //   ├── models\translation\          ← 本地翻译 GGUF 模型（Hy-MT3 等）
+  //   ├── engine\                      ← 识别引擎包（CUDA / Vulkan，见 EnginePackManager）
+  //   └── engine\translation\          ← 本地翻译引擎包（llama-server，见 LlamaEnginePackManager）
   //
   //   %TEMP%\PolyFlixPlayer\           ← 可随时清理的临时缓存（清理缓存会整个删掉）
   //   ├── subtitles\                   ← 已生成的字幕缓存
@@ -332,17 +334,24 @@ abstract final class NativeFileHelper {
     } catch (_) {}
   }
 
-  /// 桌面端 Whisper 模型目录：%TEMP%\PolyFlixPlayer\models\whisper\
+  /// 桌面端 Whisper 模型目录：%LOCALAPPDATA%\PolyFlixPlayer\models\whisper\
   static Directory desktopWhisperModelDir() {
     final base = _desktopModelsDir().path;
     final sep = Platform.pathSeparator;
     return Directory('$base${sep}whisper');
   }
 
+  /// 桌面端本地翻译模型目录：%LOCALAPPDATA%\PolyFlixPlayer\models\translation\
+  static Directory desktopTranslationModelDir() {
+    final base = _desktopModelsDir().path;
+    final sep = Platform.pathSeparator;
+    return Directory('$base${sep}translation');
+  }
+
   /// 获取模型存放目录路径（跨平台）。
   ///
   /// Android 端使用 filesDir（系统不会自动清理），桌面端使用
-  /// %TEMP%\PolyFlixPlayer\models\whisper\。
+  /// %LOCALAPPDATA%\PolyFlixPlayer\models\whisper\。
   static Future<String> getWhisperModelDirPath() async {
     if (Platform.isAndroid) {
       try {
@@ -353,6 +362,35 @@ abstract final class NativeFileHelper {
       return '/data/data/com.polyflix.polyflix_player/files/models/whisper';
     }
     final dir = desktopWhisperModelDir();
+    if (!dir.existsSync()) dir.createSync(recursive: true);
+    return dir.path;
+  }
+
+  /// 获取本地翻译模型目录路径（跨平台）。
+  ///
+  /// Android 端与 Whisper 同样使用应用私有 files 目录；桌面端使用
+  /// %LOCALAPPDATA%\PolyFlixPlayer\models\translation\，与 Whisper 模型分开，
+  /// 这样「清空语音模型」不会误删翻译模型。
+  static Future<String> getTranslationModelDirPath() async {
+    final override = Platform.environment['POLYFLIX_TRANSLATION_MODEL_DIR'];
+    if (override != null && override.trim().isNotEmpty) {
+      final dir = Directory(override.trim());
+      if (!dir.existsSync()) dir.createSync(recursive: true);
+      return dir.path;
+    }
+    if (Platform.isAndroid) {
+      try {
+        final path = await _channel.invokeMethod<String>('getAppDataDirPath');
+        if (path != null && path.isNotEmpty) {
+          final dir = Directory('$path${Platform.pathSeparator}models'
+              '${Platform.pathSeparator}translation');
+          if (!dir.existsSync()) dir.createSync(recursive: true);
+          return dir.path;
+        }
+      } catch (_) {}
+      return '/data/data/com.polyflix.polyflix_player/files/models/translation';
+    }
+    final dir = desktopTranslationModelDir();
     if (!dir.existsSync()) dir.createSync(recursive: true);
     return dir.path;
   }

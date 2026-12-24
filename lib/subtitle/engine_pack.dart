@@ -293,7 +293,7 @@ class EnginePackManager {
       // 0) 预检：先只读压缩包索引列出内容（秒级完成）。
       //    这样"选错包"能立刻拒绝、同类型冲突也能在解压前问清楚，
       //    不必等 1~2 分钟解压完才发现问题。
-      final entries = await _listZipEntries(zipPath);
+      final entries = await listZipEntries(zipPath);
       EngineDuplicateAction? duplicateAction;
       EnginePack? existingSameKind;
 
@@ -323,7 +323,7 @@ class EnginePackManager {
       }
 
       staging.createSync(recursive: true);
-      final extractError = await _extractZip(zipPath, staging.path, onProgress);
+      final extractError = await extractZip(zipPath, staging.path, onProgress);
       if (extractError != null) {
         _deleteQuietly(staging);
         return EngineImportResult(success: false, message: '解压失败：$extractError');
@@ -406,7 +406,7 @@ class EnginePackManager {
   ///
   /// 优先用 Windows 自带的 `tar -tf`；不可用时退回 PowerShell + .NET 的
   /// `ZipFile.OpenRead`。两者都失败返回 null，调用方退化为"解压后再校验"。
-  Future<List<String>?> _listZipEntries(String zipPath) async {
+  static Future<List<String>?> listZipEntries(String zipPath) async {
     try {
       final tar = await Process.run(
         'tar',
@@ -481,7 +481,7 @@ class EnginePackManager {
 
   /// 解压 zip：优先 Windows 自带的 tar（bsdtar 支持 zip，速度快），
   /// 失败时回退 PowerShell 的 Expand-Archive。返回错误信息，成功返回 null。
-  Future<String?> _extractZip(
+  static Future<String?> extractZip(
     String zipPath,
     String destDir,
     void Function(int writtenBytes)? onProgress,
@@ -537,7 +537,7 @@ class EnginePackManager {
     return null;
   }
 
-  int _directorySizeSync(Directory dir) {
+  static int _directorySizeSync(Directory dir) {
     var total = 0;
     try {
       for (final entity in dir.listSync(recursive: true, followLinks: false)) {
