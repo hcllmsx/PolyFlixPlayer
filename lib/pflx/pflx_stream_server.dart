@@ -106,24 +106,14 @@ class PflxStreamServer {
         );
       }
 
-      // 流式写出，每块 256KB，避免大文件一次性占内存
-      const chunkSize = 256 * 1024;
-      final raf = _file.openSync(mode: FileMode.read);
-      try {
-        raf.setPositionSync(start);
-        var remaining = length;
-        while (remaining > 0) {
-          final toRead = remaining < chunkSize ? remaining : chunkSize;
-          final chunk = raf.readSync(toRead);
-          if (chunk.isEmpty) break;
-          request.response.add(chunk);
-          remaining -= chunk.length;
-          // 让出事件循环，保证多段请求可并行处理
-          if (remaining > 0) await Future<void>.delayed(Duration.zero);
-        }
-      } finally {
-        raf.closeSync();
-      }
+      // 用异步文件流 + addStream 写出，而不是同步 readSync 循环：
+      //  1) addStream 自带背压：播放器读得慢时不会把整个载荷（可能几百 MB）堆进内存；
+      //  2) 客户端中途断开（libmpv/ffmpeg 每次 seek 都会 Range 重连）时，
+      //     订阅立即取消，后面的字节不再读、不再写——否则畸形 MP4（几十个 mdat
+      //     导致成百上千次重连）会把主 isolate 拖死，表现为播放器卡住无响应；
+      //  3) 异步读不阻塞 UI isolate。
+      // openRead 的 end 是排他边界，HTTP Range 的 end 含端点，故 +1。
+      await request.response.addStream(_file.openRead(start, end + 1));
       await request.response.close();
     } catch (e) {
       try {

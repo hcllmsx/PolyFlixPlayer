@@ -136,8 +136,13 @@ _temp/prebuilt/
 
 ## 反馈与交流
 
-- 提交建议或问题：[GitHub Issues](https://github.com/hcllmsx/PolyFlixPlayer/issues)
-- 意见收集表单：[软件意见建议反馈收集表](https://docs.qq.com/form/page/DRHJ3bmd6Q3RqaENT)
+- **QQ 频道社区**（推荐）：作者各项目的讨论分区，欢迎反馈问题、交流想法
+  - 邀请链接：<https://pd.qq.com/s/1llhjcm8e9>
+  - 频道号：`pd95909710`（可在 QQ 内搜索加入）
+  - 扫码加入：
+
+    <img src="assets/images/qqpd-mmxs.png" width="180" alt="QQ 频道二维码" />
+- 提交问题或建议：[GitHub Issues](https://github.com/hcllmsx/PolyFlixPlayer/issues)
 
 ---
 

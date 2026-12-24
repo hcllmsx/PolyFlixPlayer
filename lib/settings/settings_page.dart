@@ -176,16 +176,15 @@ class _SettingsPageState extends State<SettingsPage> {
     return '${val.toStringAsFixed(val < 10 && i > 0 ? 2 : 1)} ${suffixes[i]}';
   }
 
-  /// 打开"建议反馈"问卷（腾讯文档）。用系统默认浏览器打开，
+  /// 打开作者 QQ 频道社区邀请链接。用系统默认浏览器 / QQ 打开，
   /// 与关于页的"开源链接 / 联系作者"行为一致。
-  Future<void> _openFeedback() async {
-    const url = 'https://docs.qq.com/form/page/DRHJ3bmd6Q3RqaENT';
-    final uri = Uri.parse(url);
+  Future<void> _openQqChannel() async {
+    final uri = Uri.parse(kQqChannelUrl);
     try {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          buildSnackBar(context, content: Text('无法打开链接: $url')),
+          buildSnackBar(context, content: Text('无法打开链接: $kQqChannelUrl')),
         );
       }
     } catch (e) {
@@ -553,11 +552,11 @@ class _SettingsPageState extends State<SettingsPage> {
               ),
               const Divider(height: 1, indent: 56),
               ListTile(
-                leading: Icon(Icons.feedback_outlined, color: scheme.primary),
-                title: const Text('建议反馈'),
-                subtitle: const Text('通过问卷告诉我们你的想法'),
+                leading: Icon(Icons.forum_rounded, color: scheme.primary),
+                title: const Text('QQ 频道社区'),
+                subtitle: const Text('反馈问题，交流想法'),
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
-                onTap: _openFeedback,
+                onTap: _openQqChannel,
               ),
             ],
           ),

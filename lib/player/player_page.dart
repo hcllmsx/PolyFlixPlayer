@@ -5,8 +5,9 @@
 ///   桌面端没有这些概念，改为鼠标移动显隐 + 键盘快捷键。两端在播放中都会于
 ///   4 秒无操作后自动隐藏控件（桌面端移动鼠标唤回，门槛见
 ///   [_kPointerWakeDistance]；移动端点击画面唤回）。
-/// - 桌面端去掉画面中央的大号播放/进退按钮，改为底部控制条上的音量、
-///   音轨、字幕按钮，并提供拖放换片。
+/// - 播放/暂停按钮两端都只放在底部控制条最左侧（移动端竖屏用紧凑尺寸），
+///   画面中央不再悬浮大号播放按钮；桌面端另在控制条右侧提供音量、音轨、
+///   字幕按钮，并支持拖放换片。
 /// - 音轨/字幕的选择入口两端不同：桌面端用控制条上的弹出菜单，移动端
 ///   用控制条按钮唤起底部弹窗（与倍速选择同一套交互）。
 /// 核心播放逻辑（media_kit、PFLX 流式播放、进度/倍速）两端完全共用。
@@ -2840,22 +2841,8 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
           onClose: _closePlayer,
         ),
         if (_noticeText != null) _PlayerTopNotice(text: _noticeText!),
-        // 画面中央的大号播放按钮只服务触屏；桌面端点底部控制条即可。
-        // 左右滑动已能快进快退，两侧的 ±10s 按钮不再需要。
-        if (!isDesktopPlatform)
-          Center(
-            child: AnimatedOpacity(
-              opacity: _controlsVisible ? 0.6 : 0,
-              duration: const Duration(milliseconds: 180),
-              child: IgnorePointer(
-                ignoring: !_controlsVisible,
-                child: _CenterControls(
-                  playing: _playing,
-                  onPlayPause: _togglePlayback,
-                ),
-              ),
-            ),
-          ),
+        // 播放/暂停统一由底部控制条左下角的按钮承担，画面中央不再显示大号播放按钮
+        // （左右滑动已能快进快退）。
         _PlayerBottomControls(
           visible: _controlsVisible,
           playing: _playing,
@@ -3809,40 +3796,6 @@ class _RoundControl extends StatelessWidget {
   }
 }
 
-class _CenterControls extends StatelessWidget {
-  const _CenterControls({required this.playing, required this.onPlayPause});
-
-  final bool playing;
-  final VoidCallback onPlayPause;
-
-  @override
-  Widget build(BuildContext context) {
-    // 只有中央一个大号播放/暂停按钮：快进快退交给屏幕左右滑动。
-    return Tooltip(
-      message: playing ? '暂停' : '播放',
-      child: Material(
-        color: Colors.white,
-        elevation: 12,
-        shadowColor: Colors.black.withValues(alpha: .55),
-        shape: const CircleBorder(),
-        child: InkWell(
-          onTap: onPlayPause,
-          customBorder: const CircleBorder(),
-          child: SizedBox(
-            width: 74,
-            height: 74,
-            child: Icon(
-              playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-              color: const Color(0xFF252432),
-              size: 42,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// 进度条上方的"从头播放"小按钮。
 ///
 /// 续播时浮出来，提示"这条视频是从中间接着播的，想从头看就点这里"；
@@ -4006,39 +3959,68 @@ class _PlayerBottomControls extends StatelessWidget {
                     const SizedBox(height: 2),
                     Row(
                       children: [
-                        // 移动端竖屏时屏幕中央已有大号播放/进退按钮，底部最左侧播放按钮隐藏以防宽度不足溢出；
-                        // 仅在横屏真正就绪或桌面端保留底部播放按钮（防止旋转瞬间宽度未变导致溢出）。
-                        if (isDesktopPlatform || isEffectiveLandscape) ...[
-                          IconButton(
-                            onPressed: onPlayPause,
-                            tooltip: playing ? '暂停' : '播放',
-                            icon: Icon(
-                              playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              color: Colors.white,
+                        // 左下角播放/暂停按钮：所有平台、所有方向统一保留；
+                        // 移动端竖屏用紧凑尺寸，给右侧的音轨/字幕/倍速/旋转按钮留空间。
+                        IconButton(
+                          constraints: isPortraitMobile
+                              ? const BoxConstraints(
+                                  minWidth: 34,
+                                  minHeight: 34,
+                                )
+                              : null,
+                          padding: isPortraitMobile
+                              ? const EdgeInsets.all(5)
+                              : const EdgeInsets.all(8),
+                          visualDensity: isPortraitMobile
+                              ? VisualDensity.compact
+                              : null,
+                          iconSize: isPortraitMobile ? 20.0 : 24.0,
+                          onPressed: onPlayPause,
+                          tooltip: playing ? '暂停' : '播放',
+                          icon: Icon(
+                            playing
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(width: 2),
+                        // 时间文本占据中间剩余空间；极窄屏放不下时等比缩小，
+                        // 避免右侧按钮把整行挤到溢出。
+                        Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    _formatDuration(position),
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: isPortraitMobile ? 11.5 : 13,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    ' / ${_formatDuration(duration)}',
+                                    style: TextStyle(
+                                      color: const Color(0xFFCAC7D0),
+                                      fontSize: isPortraitMobile ? 11.5 : 13,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 2),
-                        ] else
-                          const SizedBox(width: 4),
-                        Text(
-                          _formatDuration(position),
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: isPortraitMobile ? 11.5 : 13,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
                         ),
-                        Text(
-                          ' / ${_formatDuration(duration)}',
-                          style: TextStyle(
-                            color: const Color(0xFFCAC7D0),
-                            fontSize: isPortraitMobile ? 11.5 : 13,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                        const Spacer(),
                         ?desktopControls,
                         ?mobileTrackControls,
                         TextButton(
