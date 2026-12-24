@@ -408,6 +408,11 @@ class _HomePageState extends State<HomePage> {
     if (!mounted) return;
     windowFitAppliedInPlayer = false;
 
+    // 列表页的提示条（如"已从列表中移除 … 撤销"、"已添加视频"）属于列表语境。
+    // 根 ScaffoldMessenger 会把它带到新推入的播放页上，正好压住底部的进度条与
+    // 控制按钮；进入播放页前先收起，避免遮挡。撤销操作在列表页内完成即可。
+    ScaffoldMessenger.of(context).clearSnackBars();
+
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => PlayerPage(
