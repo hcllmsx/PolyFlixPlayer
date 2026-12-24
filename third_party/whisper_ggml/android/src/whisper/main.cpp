@@ -25,8 +25,7 @@ char *jsonToChar(json jsonData) noexcept
     // across the FFI boundary. Replace invalid bytes with U+FFFD instead.
     std::string result =
         jsonData.dump(-1, ' ', false, json::error_handler_t::replace);
-    // malloc, not new[]: callers across the FFI boundary free this
-    // with the C allocator (Dart's malloc.free).
+    // malloc, not new[]: whisper_ggml_free_response releases it with free().
     char *ch = (char *)malloc(result.size() + 1);
     strcpy(ch, result.c_str());
     return ch;
@@ -66,7 +65,9 @@ struct whisper_params
     bool print_progress = false;
     bool no_timestamps = false;
     bool split_on_word = false;
-    // whisper_full_params.no_context: disable cross-segment text conditioning.
+    // whisper_full_params.no_context: drop decoded text left on the context
+    // by an earlier whisper_full() call. Within one call, carry-over between
+    // windows is bounded by max_context (n_max_text_ctx) instead.
     bool no_context = false;
     // whisper_full_params.suppress_non_speech_tokens: drop [BLANK_AUDIO]-style annotations.
     bool suppress_nst = false;
@@ -78,6 +79,13 @@ struct whisper_params
     // freeing it, so the next request with the same model file skips the
     // multi-second load (issue #26). Off = load-per-request, as always.
     bool keep_model_loaded = false;
+
+    // Silero VAD (whisper.cpp built-in): trims non-speech before decoding,
+    // which stops whisper hallucinating or looping over leading/trailing
+    // silence in push-to-talk recordings. Empty = VAD off (default).
+    std::string vad_model;
+    // speech_pad_ms override; negative keeps whisper.cpp's default.
+    int32_t vad_speech_pad_ms = -1;
 
     std::string language = "auto";
     std::string prompt;
@@ -112,6 +120,14 @@ static struct
 {
     struct whisper_context *ctx = nullptr; // parked context; nullptr = empty
     std::string model;                     // model path ctx was loaded from
+    // VAD model the parked ctx has decoded with; empty = never ran VAD.
+    // whisper.cpp keeps VAD state on the context (the VAD model itself and
+    // the timestamp mapping of the last VAD run) and only resets it when
+    // VAD runs again, so a context that ran VAD may only be reused by a
+    // request with the same VAD model — otherwise a non-VAD request would
+    // get its segment timestamps remapped through a stale speech map, and
+    // a request with another VAD model would silently get the first one.
+    std::string vad_model;
     std::mutex mutex;
 } g_model_cache;
 
@@ -123,6 +139,7 @@ json release_model() noexcept
         parked = g_model_cache.ctx;
         g_model_cache.ctx = nullptr;
         g_model_cache.model.clear();
+        g_model_cache.vad_model.clear();
     }
     if (parked != nullptr)
     {
@@ -158,6 +175,10 @@ json transcribe(json jsonBody) noexcept
     {
         params.no_context = jsonBody["no_context"].get<bool>();
     }
+    if (jsonBody.contains("max_context") && jsonBody["max_context"].is_number_integer())
+    {
+        params.max_context = jsonBody["max_context"].get<int32_t>();
+    }
     if (jsonBody.contains("suppress_non_speech_tokens") && jsonBody["suppress_non_speech_tokens"].is_boolean())
     {
         params.suppress_nst = jsonBody["suppress_non_speech_tokens"].get<bool>();
@@ -170,6 +191,14 @@ json transcribe(json jsonBody) noexcept
     {
         params.keep_model_loaded = jsonBody["keep_model_loaded"].get<bool>();
     }
+    if (jsonBody.contains("vad_model") && jsonBody["vad_model"].is_string())
+    {
+        params.vad_model = jsonBody["vad_model"].get<std::string>();
+    }
+    if (jsonBody.contains("vad_speech_pad_ms") && jsonBody["vad_speech_pad_ms"].is_number_integer())
+    {
+        params.vad_speech_pad_ms = jsonBody["vad_speech_pad_ms"].get<int32_t>();
+    }
     json jsonResult;
     jsonResult["@type"] = "transcribe";
 
@@ -180,6 +209,20 @@ json transcribe(json jsonBody) noexcept
         return jsonResult;
     }
 
+    // whisper_full() only reports a generic failure for a bad VAD model;
+    // catch the common case (wrong path) up front with a useful message.
+    if (!params.vad_model.empty())
+    {
+        FILE *vad_file = fopen(params.vad_model.c_str(), "rb");
+        if (vad_file == nullptr)
+        {
+            jsonResult["@type"] = "error";
+            jsonResult["message"] = "failed to open VAD model " + params.vad_model;
+            return jsonResult;
+        }
+        fclose(vad_file);
+    }
+
     if (params.seed < 0)
     {
         params.seed = time(NULL);
@@ -187,15 +230,21 @@ json transcribe(json jsonBody) noexcept
 
     // whisper init: take the parked context when the model path matches
     // (leaving the cache empty while it is in use), otherwise load from disk.
+    // A context that ran VAD is only reused by a request with the same VAD
+    // model (see g_model_cache.vad_model); any other request loads fresh.
     bool reused_ctx = false;
+    std::string ctx_vad_model; // VAD model this ctx has decoded with
     struct whisper_context *ctx = nullptr;
     {
         std::lock_guard<std::mutex> lock(g_model_cache.mutex);
-        if (g_model_cache.ctx != nullptr && g_model_cache.model == params.model)
+        if (g_model_cache.ctx != nullptr && g_model_cache.model == params.model &&
+            (g_model_cache.vad_model.empty() || g_model_cache.vad_model == params.vad_model))
         {
             ctx = g_model_cache.ctx;
+            ctx_vad_model = g_model_cache.vad_model;
             g_model_cache.ctx = nullptr;
             g_model_cache.model.clear();
+            g_model_cache.vad_model.clear();
             reused_ctx = true;
         }
     }
@@ -228,6 +277,7 @@ json transcribe(json jsonBody) noexcept
             displaced = g_model_cache.ctx;
             g_model_cache.ctx = ctx;
             g_model_cache.model = params.model;
+            g_model_cache.vad_model = ctx_vad_model;
         }
         // A concurrent request may have parked its own context while this
         // one was decoding; only one can stay resident.
@@ -335,7 +385,26 @@ json transcribe(json jsonBody) noexcept
         // must transcribe exactly like a cold one. initial_prompt is
         // unaffected — whisper re-applies it after the clear.
         wparams.no_context = params.no_context || reused_ctx;
+        // Bound how much previously decoded text conditions each following
+        // 30 s window inside this request (whisper.cpp CLI `-mc`). 0 stops
+        // the carry-over that lets one hallucinated phrase repeat across a
+        // long recording; negative keeps whisper.cpp's default.
+        if (params.max_context >= 0) {
+            wparams.n_max_text_ctx = params.max_context;
+        }
         wparams.suppress_nst = params.suppress_nst;
+
+        // params.vad_model outlives whisper_full(), so the pointer stays
+        // valid for the whole decode.
+        if (!params.vad_model.empty()) {
+            wparams.vad = true;
+            wparams.vad_model_path = params.vad_model.c_str();
+            ctx_vad_model = params.vad_model;
+            wparams.vad_params = whisper_vad_default_params();
+            if (params.vad_speech_pad_ms >= 0) {
+                wparams.vad_params.speech_pad_ms = params.vad_speech_pad_ms;
+            }
+        }
 
         if (params.split_on_word) {
             wparams.max_len = 1;
@@ -408,6 +477,15 @@ json transcribe(json jsonBody) noexcept
 }
 extern "C"
 {
+    // Frees a response from request() or a stream_* function. The Dart side
+    // frees every response here, never with its own malloc.free, which is
+    // a different allocator (CoTaskMemFree) on Windows.
+    FUNCTION_ATTRIBUTE
+    void whisper_ggml_free_response(char *response)
+    {
+        free(response);
+    }
+
     FUNCTION_ATTRIBUTE
     char *request(char *body)
     {
@@ -470,15 +548,18 @@ extern "C"
 //                                  a parked context (issue #26)
 //
 // Partials re-decode the whole current window with no_context = true, so a
-// wrong early partial does not condition later ones. When the window grows
-// past ~25 s its text is committed and the buffer restarts, keeping memory
-// and inference time bounded (a word straddling the commit boundary may be
-// clipped — acceptable for a draft).
+// wrong early partial does not condition later ones. The window's text is
+// committed and the buffer restarts when an utterance ends
+// (STREAM_PAUSE_SAMPLES of silence) or the window grows past ~25 s (a word
+// straddling that boundary may be clipped — acceptable for a draft). With
+// nothing voiced, the window keeps only STREAM_LEAD_IN_SAMPLES, so memory
+// and the cost of each decode stay bounded however long a session pauses.
 //
-// An RMS energy gate tracks the last voiced sample: inference only runs
-// when new voiced audio has arrived, and the decoded window is trimmed
-// shortly after the last voiced sample. Without this, whisper hallucinates
-// over trailing silence (repeating earlier text or inventing phrases).
+// An RMS energy gate, measured per STREAM_GATE_FRAME, tracks the last
+// voiced sample: inference only runs when new voiced audio has arrived,
+// and the decoded window is trimmed shortly after the last voiced sample.
+// Without this, whisper hallucinates over silence (repeating earlier text,
+// inventing phrases, or emitting [BLANK_AUDIO]).
 // ---------------------------------------------------------------------------
 
 struct whisper_stream_state
@@ -496,6 +577,7 @@ struct whisper_stream_state
     std::string language = "en";
     std::string prompt;
     std::string model;           // model path ctx was loaded from
+    std::string vad_model;       // g_model_cache.vad_model of a borrowed ctx
     int n_threads = 4;
     bool translate = false;
     bool suppress_nst = false;
@@ -523,6 +605,7 @@ static void stream_dispose_ctx()
             displaced = g_model_cache.ctx;
             g_model_cache.ctx = g_stream.ctx;
             g_model_cache.model = g_stream.model;
+            g_model_cache.vad_model = g_stream.vad_model;
         }
         if (displaced != nullptr) {
             whisper_free(displaced);
@@ -539,6 +622,13 @@ static const size_t STREAM_STEP_SAMPLES   = (size_t)(1.5 * WHISPER_SAMPLE_RATE);
 static const size_t STREAM_COMMIT_SAMPLES = (size_t)(25.0 * WHISPER_SAMPLE_RATE);
 // Decode this much audio past the last voiced sample (trailing consonants).
 static const size_t STREAM_VOICE_PAD      = (size_t)(0.2 * WHISPER_SAMPLE_RATE);
+// Silence after the last voiced sample that ends an utterance.
+static const size_t STREAM_PAUSE_SAMPLES  = (size_t)(2.0 * WHISPER_SAMPLE_RATE);
+// Audio kept ahead of the next utterance, so an onset below the gate is
+// still decoded.
+static const size_t STREAM_LEAD_IN_SAMPLES = (size_t)(0.5 * WHISPER_SAMPLE_RATE);
+// The gate measures energy over at most this many samples at a time.
+static const int32_t STREAM_GATE_FRAME    = WHISPER_SAMPLE_RATE / 10;
 
 // Runs whisper_full over the current window. Caller must hold g_stream.mutex.
 static json stream_run_inference()
@@ -597,6 +687,21 @@ static json stream_run_inference()
     return result;
 }
 
+// Commits the window's text and drops its samples except the last
+// STREAM_LEAD_IN_SAMPLES, which start the next window. Caller must hold
+// g_stream.mutex.
+static void stream_restart_window()
+{
+    g_stream.committed += g_stream.last_text;
+    g_stream.last_text.clear();
+    if (g_stream.pcmf32.size() > STREAM_LEAD_IN_SAMPLES) {
+        g_stream.pcmf32.erase(g_stream.pcmf32.begin(),
+                              g_stream.pcmf32.end() - STREAM_LEAD_IN_SAMPLES);
+    }
+    g_stream.n_transcribed = 0;
+    g_stream.n_voiced = 0;
+}
+
 extern "C"
 {
     // body: {"model": path, "language": "en", "threads": 4,
@@ -615,10 +720,14 @@ extern "C"
             return jsonToChar(jsonResult);
         }
 
+        // One session per process: g_stream is shared, so starting over a
+        // running session would hand its context to the new caller while
+        // the old one still feeds and stops it.
         if (g_stream.ctx != nullptr) {
-            // Dispose per the *previous* session's policy before the new
-            // session's fields overwrite it.
-            stream_dispose_ctx();
+            jsonResult["@type"] = "error";
+            jsonResult["message"] =
+                "stream_start: a live session is already running; stop it first";
+            return jsonToChar(jsonResult);
         }
         g_stream.pcmf32.clear();
         g_stream.n_transcribed = 0;
@@ -657,13 +766,19 @@ extern "C"
         // Fresh-session semantics come for free: every stream decode runs
         // with no_context = true, which clears whisper's rolling text
         // history.
+        // A VAD-tagged context is fine to borrow: stream decodes never run
+        // VAD and only read segment text, never the (remapped) timestamps.
+        // The tag rides along so the context is parked back with it.
         bool borrowed = false;
+        g_stream.vad_model.clear();
         {
             std::lock_guard<std::mutex> cache_lock(g_model_cache.mutex);
             if (g_model_cache.ctx != nullptr && g_model_cache.model == model) {
                 g_stream.ctx = g_model_cache.ctx;
+                g_stream.vad_model = g_model_cache.vad_model;
                 g_model_cache.ctx = nullptr;
                 g_model_cache.model.clear();
+                g_model_cache.vad_model.clear();
                 borrowed = true;
             }
         }
@@ -698,17 +813,22 @@ extern "C"
             jsonResult["message"] = "stream_feed: stream not started";
             return jsonToChar(jsonResult);
         }
-        if (pcm != nullptr && n_samples > 0) {
+        // Frame by frame, so a large chunk (a backlog the Dart side sent as
+        // one batch) keeps its pauses instead of averaging them away.
+        for (int32_t off = 0; pcm != nullptr && off < n_samples;
+             off += STREAM_GATE_FRAME) {
+            const float *frame = pcm + off;
+            const int32_t n = std::min(STREAM_GATE_FRAME, n_samples - off);
             double sum2 = 0.0;
-            for (int32_t i = 0; i < n_samples; ++i) {
-                sum2 += (double)pcm[i] * pcm[i];
+            for (int32_t i = 0; i < n; ++i) {
+                sum2 += (double)frame[i] * frame[i];
             }
-            g_stream.pcmf32.insert(g_stream.pcmf32.end(), pcm, pcm + n_samples);
+            g_stream.pcmf32.insert(g_stream.pcmf32.end(), frame, frame + n);
 
             // Adaptive noise floor: falls quickly, rises slowly, so it
-            // tracks room tone without absorbing speech. A chunk is
+            // tracks room tone without absorbing speech. A frame is
             // voiced only when clearly above the floor.
-            const float rms = (float)std::sqrt(sum2 / n_samples);
+            const float rms = (float)std::sqrt(sum2 / n);
             if (rms < g_stream.noise_floor) {
                 g_stream.noise_floor += 0.5f * (rms - g_stream.noise_floor);
             } else {
@@ -721,6 +841,22 @@ extern "C"
                 g_stream.gate_rms_min);
             if (rms >= voice_thold) {
                 g_stream.n_voiced = g_stream.pcmf32.size();
+            }
+
+            // An utterance ends after STREAM_PAUSE_SAMPLES of silence: decode
+            // what is left of it, commit, and restart from the lead-in.
+            // Before any speech the same restart keeps only the lead-in, so
+            // silence never accumulates.
+            const bool idle = g_stream.n_voiced == 0;
+            if (idle || g_stream.pcmf32.size() - g_stream.n_voiced >=
+                            STREAM_PAUSE_SAMPLES) {
+                if (g_stream.n_voiced > g_stream.n_transcribed) {
+                    const json run = stream_run_inference();
+                    if (run["@type"] == "error") {
+                        return jsonToChar(run);
+                    }
+                }
+                stream_restart_window();
             }
         }
 

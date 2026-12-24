@@ -817,7 +817,7 @@ packages:
       path: "third_party/whisper_ggml"
       relative: true
     source: path
-    version: "2.6.0"
+    version: "2.14.1"
   win32:
     dependency: transitive
     description:

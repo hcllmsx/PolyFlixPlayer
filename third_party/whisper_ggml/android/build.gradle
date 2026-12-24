@@ -3,9 +3,6 @@ version '1.0'
 
 buildscript {
     repositories {
-        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://maven.aliyun.com/repository/central' }
-        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
         google()
         mavenCentral()
     }
@@ -18,9 +15,6 @@ buildscript {
 
 rootProject.allprojects {
     repositories {
-        maven { url 'https://maven.aliyun.com/repository/google' }
-        maven { url 'https://maven.aliyun.com/repository/central' }
-        maven { url 'https://maven.aliyun.com/repository/gradle-plugin' }
         google()
         mavenCentral()
     }
@@ -32,12 +26,6 @@ android {
     namespace "com.devac.whisper_ggml"
     ndkVersion "29.0.13113456"
 
-    // 【本仓库补丁，勿删】上游写死 compileSdk 34，但 Flutter 的插件装配把
-    // ffmpeg_kit_flutter_new_min 串进了它的依赖链，而后者要求 compileSdk >= 35，
-    // 于是 AGP 的 AAR 元数据校验必然失败：
-    //   ':ffmpeg_kit_flutter_new_min' requires ... compile against version 35 or later
-    //   ':whisper_ggml is currently compiled against android-34'
-    // 抬到 36（与 app 及多数插件一致）即可根治，不必再靠"禁用 AAR 元数据校验"绕过。
     compileSdk 36
 
     // Invoke the shared CMake build with the Android Gradle Plugin.
@@ -54,7 +42,7 @@ android {
     }
 
     defaultConfig {
-        minSdkVersion 21
+        minSdkVersion 24
         // Merged into consuming apps' R8 config: without these, release
         // builds can strip the bundled ffmpeg-kit classes, whose failed
         // registration aborts the plugin registrant and breaks unrelated
@@ -66,7 +54,7 @@ android {
         }
         externalNativeBuild {
             cmake {
-                // No thin-LTO: with the full whisper.cpp v1.9.1 source tree
+                // No thin-LTO: with the full whisper.cpp v1.9.5 source tree
                 // it multiplies link time for no meaningful size win.
                 cFlags "-O3 -ffunction-sections -fdata-sections"
                 cppFlags "-O3 -ffunction-sections -fdata-sections"

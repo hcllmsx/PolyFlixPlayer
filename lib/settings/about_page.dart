@@ -68,7 +68,7 @@ class _AboutPageState extends State<AboutPage> {
       if (latest == null) {
         _showUpdateDialog(
           title: '检查更新',
-          content: '检查更新失败，请检查网络或前往 Release 页面查看最新版本。',
+          content: kUpdateCheckFailedMessage,
         );
       } else if (UpdateChecker.isNewerVersion(latest.version, _currentVersion)) {
         showDialog<void>(
@@ -90,7 +90,7 @@ class _AboutPageState extends State<AboutPage> {
       if (mounted) {
         _showUpdateDialog(
           title: '检查更新',
-          content: '检查更新失败，请检查网络或前往 Release 页面查看最新版本。',
+          content: kUpdateCheckFailedMessage,
         );
       }
     } finally {

@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:universal_io/io.dart';
 import 'package:whisper_ggml/src/models/whisper_model.dart';
 import 'package:whisper_ggml/src/whisper_audio_convert.dart';
@@ -15,12 +16,16 @@ import 'models/requests/version_request.dart';
 import 'models/responses/whisper_transcribe_response.dart';
 import 'models/responses/whisper_version_response.dart';
 import 'models/whisper_dto.dart';
+import 'whisper_wav.dart';
 
 export 'models/_models.dart';
 export 'whisper_audio_convert.dart';
 
 /// Native request type
 typedef WReqNative = Pointer<Utf8> Function(Pointer<Utf8> body);
+
+typedef _FreeResponseNative = Void Function(Pointer<Utf8> response);
+typedef _FreeResponseDart = void Function(Pointer<Utf8> response);
 
 /// Entry point
 class Whisper {
@@ -51,19 +56,25 @@ class Whisper {
     required WhisperRequestDto whisperRequest,
   }) async {
     return Isolate.run(() async {
+      final DynamicLibrary lib = _openLib();
+      final WReqNative request =
+          lib.lookupFunction<WReqNative, WReqNative>('request');
+      // Responses must go back to the library's own free: on Windows,
+      // Dart's malloc.free is CoTaskMemFree, a different allocator.
+      final _FreeResponseDart freeResponse =
+          lib.lookupFunction<_FreeResponseNative, _FreeResponseDart>(
+        'whisper_ggml_free_response',
+      );
+
       final Pointer<Utf8> data =
           whisperRequest.toRequestString().toNativeUtf8();
-      final Pointer<Utf8> res = _openLib()
-          .lookupFunction<WReqNative, WReqNative>('request')
-          .call(data);
-
-      final Map<String, dynamic> result =
-          json.decode(res.toDartString()) as Map<String, dynamic>;
-
+      final Pointer<Utf8> res = request(data);
       malloc.free(data);
-      // Native responses are malloc'd specifically so this free is valid.
-      malloc.free(res);
-      return result;
+      try {
+        return json.decode(res.toDartString()) as Map<String, dynamic>;
+      } finally {
+        freeResponse(res);
+      }
     });
   }
 
@@ -82,21 +93,28 @@ class Whisper {
         onProgress == null
             ? null
             : NativeCallable<Void Function(Int32)>.listener(onProgress);
+    Directory? workDir;
     try {
-      final WhisperAudioConvert converter = WhisperAudioConvert(
-        audioInput: File(transcribeRequest.audio),
-        audioOutput: File('${transcribeRequest.audio}.wav'),
-      );
-
-      final File? convertedFile = await converter.convert();
-
-      final TranscribeRequest req = transcribeRequest.copyWith(
-        audio: convertedFile?.path ?? transcribeRequest.audio,
-      );
+      String audio = transcribeRequest.audio;
+      if (!await isWhisperWav(File(audio))) {
+        // The WAV goes in a private temp folder, never next to the input:
+        // the input's folder may be read-only or already hold a file of that
+        // name.
+        workDir = await (await getTemporaryDirectory()).createTemp(
+          'whisper_ggml_',
+        );
+        final File? converted = await WhisperAudioConvert(
+          audioInput: File(audio),
+          audioOutput: File(
+            '${workDir.path}${Platform.pathSeparator}audio.wav',
+          ),
+        ).convert();
+        audio = converted?.path ?? audio;
+      }
 
       final Map<String, dynamic> result = await _request(
         whisperRequest: TranscribeRequestDto.fromTranscribeRequest(
-          req,
+          transcribeRequest.copyWith(audio: audio),
           modelPath,
           progressCallbackAddress: progressCallable?.nativeFunction.address,
         ),
@@ -111,6 +129,13 @@ class Whisper {
       rethrow;
     } finally {
       progressCallable?.close();
+      if (workDir != null) {
+        try {
+          await workDir.delete(recursive: true);
+        } on FileSystemException catch (e) {
+          debugPrint('Could not delete ${workDir.path}: $e');
+        }
+      }
     }
   }
 

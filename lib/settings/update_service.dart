@@ -8,6 +8,9 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../utils/platform_utils.dart';
 
+/// 检查更新失败时的统一文案：不归因网络、不暴露校验细节。
+const String kUpdateCheckFailedMessage = '检查更新失败，请前往 Release 页面查看最新版本。';
+
 class ReleaseInfo {
   const ReleaseInfo({required this.version, this.notes = ''});
 

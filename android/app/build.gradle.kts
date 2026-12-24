@@ -1,7 +1,17 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// 正式发布签名：密钥与配置都在项目根目录 keys/ 下（已被 .gitignore 排除，不入库）。
+val signingPropertiesFile = rootProject.file("../keys/release.properties")
+val signingProperties = Properties()
+if (signingPropertiesFile.exists()) {
+    FileInputStream(signingPropertiesFile).use { signingProperties.load(it) }
 }
 
 android {
@@ -15,7 +25,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.polyflix.polyflix_player"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -29,12 +38,37 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (signingPropertiesFile.exists()) {
+                val storeFileValue = signingProperties.getProperty("storeFile")
+                    ?: throw GradleException("keys/release.properties 缺少 storeFile，请重新执行「生成 / 校验正式签名」。")
+                storeFile = rootProject.projectDir.parentFile.resolve(storeFileValue)
+                storePassword = signingProperties.getProperty("storePassword")
+                keyAlias = signingProperties.getProperty("keyAlias")
+                keyPassword = signingProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
         }
+    }
+}
+
+// 发布构建必须带正式签名：缺 keys 时直接拦下，避免悄悄回退成 debug 签名出包。
+gradle.taskGraph.whenReady {
+    val needsReleaseSigning = allTasks.any { task ->
+        task.name.contains("Release") &&
+            (task.name.startsWith("assemble") || task.name.startsWith("bundle") || task.name.startsWith("package"))
+    }
+    if (needsReleaseSigning && !signingPropertiesFile.exists()) {
+        throw GradleException(
+            "未找到发布签名配置：${signingPropertiesFile.absolutePath}\n" +
+                "请在项目 Android 菜单执行「生成 / 校验正式签名」，或从 Andr0id_sign/PolyFlixPlayer 恢复 keys/ 后重试。"
+        )
     }
 }
 

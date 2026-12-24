@@ -32,18 +32,34 @@ abstract class TranscribeRequest with _$TranscribeRequest {
     /// See OpenAI's transcription docs for guidance on prompt content.
     @Default(null) String? initialPrompt,
 
-    /// Sets `whisper_full_params.no_context` on the native side. Equivalent
-    /// to Python whisper's `condition_on_previous_text=False`.
+    /// Sets `whisper_full_params.no_context` on the native side.
     ///
-    /// When `true`, whisper.cpp does NOT feed prior-segment transcripts
-    /// into the decoder as context. Useful for short single-utterance
-    /// transcription (e.g. verse recitation) where carry-over context
-    /// can bias the decoder toward hallucinated repetition or "tail of
-    /// utterance" attractors.
+    /// When `true`, whisper.cpp discards decoded text that an earlier
+    /// transcription left on the same model context before it starts.
+    /// It does not stop each 30-second window of *this* request from being
+    /// conditioned on the windows before it; use [maxContext] (`0`) for
+    /// that, which is the equivalent of Python whisper's
+    /// `condition_on_previous_text=False`.
     ///
-    /// Default `false` matches whisper.cpp's default and the behaviour
-    /// of every previous version of this package.
+    /// Default `false` keeps the behaviour of every previous version of
+    /// this package.
     @Default(false) bool noContext,
+
+    /// Sets `whisper_full_params.n_max_text_ctx` on the native side: the
+    /// maximum number of previously decoded tokens that condition each
+    /// following 30-second window within one request (whisper.cpp CLI
+    /// `--max-context` / `-mc`).
+    ///
+    /// `0` decodes every window without the text before it, the equivalent
+    /// of Python whisper's `condition_on_previous_text=False`. On long
+    /// recordings this stops a single hallucinated phrase from repeating
+    /// window after window, at the cost of less consistent style and
+    /// punctuation across windows. whisper.cpp applies [initialPrompt]
+    /// through the same budget, so `0` also disables [initialPrompt].
+    ///
+    /// Null (default) or a negative value keeps whisper.cpp's default
+    /// (16384, i.e. bounded only by the model's text context).
+    @Default(null) int? maxContext,
 
     /// Sets `whisper_full_params.suppress_non_speech_tokens` on the
     /// native side.
@@ -83,6 +99,36 @@ abstract class TranscribeRequest with _$TranscribeRequest {
     /// Default `false` preserves the load-per-request behaviour of every
     /// previous version.
     @Default(false) bool keepModelLoaded,
+
+    /// Path to a Silero VAD model (e.g. `ggml-silero-v5.1.2.bin`),
+    /// enabling whisper.cpp's built-in voice-activity detection for this
+    /// request.
+    ///
+    /// VAD trims non-speech from the audio before decoding — the standard
+    /// defence against whisper hallucinating or looping over the leading
+    /// and trailing silence of push-to-talk recordings. The VAD models are
+    /// small (~1 MB) and add little latency relative to the decode they
+    /// shorten.
+    ///
+    /// Null (default) leaves VAD off, matching the behaviour of every
+    /// previous version. A path that cannot be opened fails the request
+    /// with an error instead of silently transcribing without VAD.
+    ///
+    /// With [keepModelLoaded], a parked model that has run VAD is only
+    /// reused by requests with the same [vadModelPath]; a request without
+    /// VAD, or with a different VAD model, loads the model fresh (whisper.cpp
+    /// keeps VAD state on the model context, and reusing it would shift the
+    /// timestamps of a non-VAD request). Keep the setting constant across a
+    /// dictation session to stay on the warm path.
+    @Default(null) String? vadModelPath,
+
+    /// Padding in milliseconds kept around each detected speech segment
+    /// when [vadModelPath] is set, so clipped first and last words stay
+    /// intact. Null keeps whisper.cpp's default, and negative values are
+    /// treated the same as null. Values around 100 ms work well for
+    /// push-to-talk; much larger values can garble segment boundaries.
+    /// Ignored when [vadModelPath] is null.
+    @Default(null) int? vadSpeechPadMs,
   }) = _TranscribeRequest;
   const TranscribeRequest._();
 }

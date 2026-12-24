@@ -6,7 +6,7 @@ import java.security.MessageDigest
 // 本目录是 media_kit_libs_android_video 1.3.8 的本地 vendor 副本（third_party）。
 // 相对上游只改了两处，都标了【本仓库补丁】：
 //   1. libmpv jar 版本 v1.1.7 -> v1.1.11，并同步 MD5；
-//   2. 下载前先复用 _temp/prebuilt/media_kit_android/<版本>/ 里的预置 jar，实现离线构建。
+//   2. 下载前先复用 .temp/prebuilt/media_kit_android/<版本>/ 里的预置 jar，实现离线构建。
 // 升级上游时请把这两处改动一并带上。
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -71,13 +71,13 @@ task downloadDependencies(type: Exec) {
         outputDir.mkdirs()
 
         // ── 离线优先：先把仓库预置的 jar 拷进缓存目录 ──────────────────────────
-        // 本仓库把 libmpv 的 Android jar 预置在 _temp/prebuilt/media_kit_android/<版本>/。
+        // 本仓库把 libmpv 的 Android jar 预置在 .temp/prebuilt/media_kit_android/<版本>/。
         // 这里在下载之前先拷进来；只要 MD5 对得上，下面的循环就不会访问 GitHub，
         // 于是国内直连 GitHub 失败时 Android 构建照样能完成（本地缺失才回退下载）。
         // 注意：这个任务是在**配置阶段**执行的（本文件没有 doFirst/doLast），
         // 所以拷贝必须发生在下面 filesToDownload 校验之前，放在这里正是为了这个。
         def localVersion = "v1.1.11"
-        def localPrebuiltDir = file("$rootDir/../_temp/prebuilt/media_kit_android/${localVersion}")
+        def localPrebuiltDir = file("$rootDir/../.temp/prebuilt/media_kit_android/${localVersion}")
         def localCacheDir = file("$buildDir/${localVersion}")
         if (localPrebuiltDir.exists()) {
             localPrebuiltDir.eachFile { jar ->

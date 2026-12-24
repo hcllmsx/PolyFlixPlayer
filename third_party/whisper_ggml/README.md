@@ -2,14 +2,14 @@
 
 # Whisper GGML
 
-_On-device speech-to-text for Flutter, powered by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.1._
+_On-device speech-to-text for Flutter, powered by [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.5._
 
 <p align="center">
   <a href="https://pub.dev/packages/whisper_ggml">
      <img src="https://img.shields.io/pub/v/whisper_ggml?logo=dart&color=blue" alt="pub">
   </a>
   <a href="https://github.com/ggml-org/whisper.cpp">
-     <img src="https://img.shields.io/badge/whisper.cpp-v1.9.1-green" alt="whisper.cpp">
+     <img src="https://img.shields.io/badge/whisper.cpp-v1.9.5-green" alt="whisper.cpp">
   </a>
   <a href="https://buymeacoffee.com/sk3llo" target="_blank"><img src="https://cdn.buymeacoffee.com/buttons/default-orange.png" alt="Buy Me A Coffee" height="21" width="114"></a>
 </p>
@@ -31,7 +31,7 @@ on-device, no server, no API keys.
   `'auto'` to detect.
 - 🎛 **Decoding controls** — vocabulary biasing, context conditioning, and
   non-speech token suppression exposed from whisper.cpp.
-- ⚡ **Fast** — whisper.cpp v1.9.1 with Accelerate on Apple platforms;
+- ⚡ **Fast** — whisper.cpp v1.9.5 with Accelerate on Apple platforms;
   an 11-second clip transcribes in ~0.4 s with the `base` model on an
   Apple Silicon Mac.
 
@@ -39,7 +39,7 @@ on-device, no server, no API keys.
 
 | Platform | Minimum version |
 |----------|-----------------|
-| Android  | API 21          |
+| Android  | API 24          |
 | iOS      | 15.6            |
 | macOS    | 10.15           |
 | Windows  | 10 (x64)        |
@@ -49,10 +49,19 @@ on-device, no server, no API keys.
 
 ```yaml
 dependencies:
-  whisper_ggml: ^2.6.0
+  whisper_ggml: ^2.14.1
 ```
 
-Requires Dart 3.7+ (Flutter 3.29+).
+Requires Dart 3.7+ (Flutter 3.29+). On iOS, set the deployment target to
+15.6 or later in Xcode (Runner → General → Minimum Deployments), and in
+`ios/Podfile` (`platform :ios, '15.6'`) if your app uses CocoaPods.
+
+On iOS and macOS the plugin supports both Swift Package Manager (the default
+since Flutter 3.44) and CocoaPods; Flutter picks whichever your app uses.
+
+On Windows and Linux, the `ffmpeg_kit_flutter_new_min` dependency downloads
+a prebuilt FFmpeg from GitHub while your app builds. Linux builds also need
+`libjson-glib-dev` (Fedora: `json-glib-devel`).
 
 ## Quick start
 
@@ -60,6 +69,10 @@ Requires Dart 3.7+ (Flutter 3.29+).
 import 'package:whisper_ggml/whisper_ggml.dart';
 
 final controller = WhisperController();
+
+// Once per install: downloads the model (tiny is about 75 MB) and checks it
+// against its published SHA-256. Later calls return the file on disk.
+await controller.downloadModel(WhisperModel.tiny);
 
 final result = await controller.transcribe(
   model: WhisperModel.tiny,
@@ -100,12 +113,17 @@ for (final segment in result?.transcription.segments ?? []) {
 This detects turn boundaries; it does not label or count speakers. With
 regular models `diarize` has no effect.
 
-The model is downloaded automatically on first use. Non-WAV input is
-converted with the bundled FFmpeg — except on Windows and Linux, where
-FFmpeg is not bundled: an `ffmpeg` executable on `PATH` is used when
-present (on Linux, `apt install ffmpeg` or equivalent), otherwise the
-input must already be a 16 kHz mono WAV (the format the `record` package
-produces with `AudioEncoder.wav`, `sampleRate: 16000`, `numChannels: 1`).
+`transcribe` and `transcribeLive` don't download the model: call
+`downloadModel` first, as in the quick start. A failed download throws and
+leaves nothing behind, so calling it again retries.
+
+A 16 kHz 16-bit PCM WAV, mono or stereo, is transcribed as it is: that is
+what the `record` package writes with `AudioEncoder.wav`,
+`sampleRate: 16000` and `numChannels: 1`. Anything else is first converted
+to one in a private folder of the app's temporary directory, which is
+deleted afterwards. Android, iOS, macOS and Windows convert with the bundled
+FFmpeg. Linux uses an `ffmpeg` executable on `PATH` (`apt install ffmpeg` or
+equivalent) and without one needs such a WAV.
 
 ## Live (streaming) transcription
 
@@ -119,6 +137,8 @@ final pcmStream = await recorder.startStream(const RecordConfig(
   sampleRate: 16000,
   numChannels: 1,
 ));
+
+await controller.downloadModel(WhisperModel.base); // once per install
 
 final session = await controller.transcribeLive(
   model: WhisperModel.base,
@@ -142,7 +162,18 @@ Good to know:
 - An **adaptive energy gate** keeps silence away from the decoder, which
   otherwise hallucinates on silent audio. For unusually loud rooms or quiet
   speakers, tune `gateNoiseFloorCap`, `gateVoiceRatio`, and `gateRmsMin`.
-- Only one live session can run at a time.
+- Pauses cost nothing: after 2 s of silence the text so far is final (later
+  partials keep it as it is) and the silent audio is dropped, so memory and
+  decode time stay flat however long a session runs.
+- `session.lag` is how far the session is behind the audio you fed. It
+  stays near zero while the device keeps up; if it keeps growing, switch to
+  a smaller model.
+- Only one live session can run at a time: starting another before the
+  first has stopped throws, as does a session that can't start (for
+  example, a missing model). A hot restart doesn't stop a running session,
+  so restart the app before starting the next one.
+- `session.done` completes when the session ends, through `stop()` or an
+  error; `transcribeLive` then stops listening to `pcm16Stream`.
 - Real non-speech sounds (knocks, clicks) may transcribe as bracketed
   annotations like `[door slams]`.
 - **Bring your own model:** pass `modelPath:` instead of `model:` to run
@@ -171,13 +202,48 @@ accuracy/speed balance for file transcription on modern phones.
 
 ## Decoding options
 
-Available on both `transcribe` and `transcribeLive`:
+`initialPrompt` and `suppressNonSpeechTokens` work with both `transcribe`
+and `transcribeLive`; `noContext` and `maxContext` are `transcribe`-only.
 
 | Option | Default | What it does |
 |--------|---------|--------------|
 | `initialPrompt` | `null` | Biases decoding toward the vocabulary, names, and punctuation it contains — useful for domain-specific terms that otherwise get misrecognised. Decoding also mimics the prompt's *style*: an unpunctuated prompt tends to produce unpunctuated output. |
-| `noContext` | `false` | Stops whisper from conditioning on prior-segment transcripts (like Python whisper's `condition_on_previous_text=False`). Helps against hallucinated repetition on short, independent utterances. |
+| `noContext` | `false` | Clears decoded text that an earlier transcription left on the model context. It does not stop the 30-second windows of one recording from conditioning on each other — use `maxContext` for that. |
+| `maxContext` | `null` | Caps how many previously decoded tokens condition each following 30-second window (whisper.cpp's `--max-context`). `0` decodes every window on its own — the closest match to Python whisper's `condition_on_previous_text=False` — and stops one hallucinated phrase from repeating through a long recording. whisper.cpp feeds `initialPrompt` through the same budget, so `0` also disables it. `null` keeps whisper.cpp's default. |
 | `suppressNonSpeechTokens` | `false` | Suppresses bracketed annotations such as `[BLANK_AUDIO]` or `[music]`. Side effect: real sounds may decode as plausible-looking words instead, which is why the example keeps it off. |
+
+## Trimming silence with voice-activity detection (VAD)
+
+Push-to-talk and hold-to-record clips carry silence at the head and tail,
+and whisper tends to hallucinate over it or repeat the previous sentence.
+`transcribe` can run whisper.cpp's built-in [Silero VAD](https://github.com/snakers4/silero-vad)
+first, so only the detected speech is decoded. Download a Silero ggml model
+(~1 MB, e.g. `ggml-silero-v5.1.2.bin` from
+[ggml-org/whisper-vad](https://huggingface.co/ggml-org/whisper-vad)), ship
+or download it like the whisper model, and pass its path:
+
+```dart
+final result = await controller.transcribe(
+  model: WhisperModel.base,
+  audioPath: audioPath,
+  vadModelPath: '/path/to/ggml-silero-v5.1.2.bin',
+  vadSpeechPadMs: 100, // optional; keeps clipped first/last words intact
+);
+```
+
+Good to know:
+
+- VAD is off unless `vadModelPath` is set. Segment timestamps still refer
+  to the original recording.
+- Audio with no detected speech returns an empty transcript.
+- A `vadModelPath` that cannot be opened fails the request with an error.
+- `vadSpeechPadMs` overrides the padding around each speech segment;
+  around 100 ms works well for dictation, much larger values can garble
+  segment boundaries.
+- Applies to `transcribe` only; live sessions have their own energy gate.
+- With `keepModelLoaded`, keep the VAD setting the same across requests: a
+  parked model that ran VAD is only reused by requests with the same VAD
+  model, anything else loads the model fresh.
 
 ## Keeping the model loaded between transcriptions
 
@@ -221,5 +287,5 @@ Good to know:
   since ~2013). For very old CPUs, build with `-DWHISPER_GGML_AVX2=OFF`.
 - Android debug builds run the Dart layer in JIT mode; use `--release` for
   representative performance.
-- The bundled whisper.cpp v1.9.1 is roughly **15× faster** than the engine
+- The bundled whisper.cpp v1.9.5 is roughly **15× faster** than the engine
   in versions before 2.0.0.

@@ -25,9 +25,12 @@ _TranscribeRequestDto _$TranscribeRequestDtoFromJson(
   speedUp: json['speed_up'] as bool,
   initialPrompt: json['initial_prompt'] as String?,
   noContext: json['no_context'] as bool? ?? false,
+  maxContext: (json['max_context'] as num?)?.toInt(),
   suppressNonSpeechTokens: json['suppress_non_speech_tokens'] as bool? ?? false,
   progressCallback: (json['progress_callback'] as num?)?.toInt(),
   keepModelLoaded: json['keep_model_loaded'] as bool? ?? false,
+  vadModel: json['vad_model'] as String?,
+  vadSpeechPadMs: (json['vad_speech_pad_ms'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$TranscribeRequestDtoToJson(
@@ -49,7 +52,10 @@ Map<String, dynamic> _$TranscribeRequestDtoToJson(
   'speed_up': instance.speedUp,
   'initial_prompt': instance.initialPrompt,
   'no_context': instance.noContext,
+  'max_context': instance.maxContext,
   'suppress_non_speech_tokens': instance.suppressNonSpeechTokens,
   'progress_callback': instance.progressCallback,
   'keep_model_loaded': instance.keepModelLoaded,
+  'vad_model': instance.vadModel,
+  'vad_speech_pad_ms': instance.vadSpeechPadMs,
 };

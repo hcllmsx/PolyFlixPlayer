@@ -1,6 +1,6 @@
 name: whisper_ggml
 description: OpenAI Whisper ASR (Automatic Speech Recognition) for Flutter
-version: 2.6.0
+version: 2.14.1
 repository: https://github.com/sk3llo/whisper_ggml
 
 environment:
@@ -11,12 +11,11 @@ dependencies:
   flutter:
     sdk: flutter
 
+  crypto: ^3.0.3
   ffi: ^2.1.4
-  # 【本仓库补丁，勿删】上游卡在 ^2.1.0，而 2.x 没有 Windows 实现。它引用
-  # ffmpeg_kit 只用于 Dart 层的音频转码（whisper_audio_convert.dart），且我们传入的
-  # 本来就是 16kHz 单声道 WAV，那条路径永远不会被触发，所以放开到 3.x，
-  # 让整个工程共用同一份（带 Windows 原生库的）依赖。
-  ffmpeg_kit_flutter_new_min: ^3.6.2
+  # 3.4.2 is the first release with the CVE-2026-8461 (MagicYUV) fix on
+  # Android, iOS and macOS. Not 4.x: it needs macOS 11 (this plugin: 10.15).
+  ffmpeg_kit_flutter_new_min: ^3.4.2
   freezed_annotation: ^3.0.0
   json_annotation: ^4.9.0
   plugin_platform_interface: ^2.1.8

@@ -47,7 +47,7 @@ dependencies:
   window_manager: ^0.5.2
 
   # AI 字幕子系统（语音识别 + 模型管理）
-  whisper_ggml: ^2.6.0
+  whisper_ggml: ^2.14.1
   # 3.2.0 起支持 Windows/Linux 原生 FFmpeg（构建期自动获取），
   # 使桌面端不再依赖用户自行安装系统 ffmpeg/ffprobe
   ffmpeg_kit_flutter_new_min: ^3.6.2
@@ -60,18 +60,19 @@ dependencies:
   flutter_lyric: ^4.1.0
 
 # ── 本地 vendor 的插件（third_party/）─────────────────────────────────────────
-# 这几个包都是"上游有一处必须改、但改不到 pub 缓存里"的情况，各自文件内用
-# 【本仓库补丁】标注了改动点。以后升级上游版本时，记得把补丁一并带上。
+# 以 path 形式固定本地源码副本：有的需要修改上游代码，有的是为了锁定原生引擎
+# 版本与支持离线构建。有本地改动的文件内用【本仓库补丁】标注，升级上游版本时
+# 记得一并移植。
 #
-#  whisper_ggml   （third_party/whisper_ggml）
-#    * Android 的 compileSdk 34 -> 36。否则 AGP 的 AAR 元数据校验会因为它的
-#      依赖链上有 ffmpeg_kit_flutter_new_min（要求 >= 35）而失败，此前只能靠
-#      "禁用所有 AAR 元数据校验"绕过，而那个绕过后患极大。
-#    * ffmpeg_kit 约束 ^2.1.0 -> ^3.6.2（理由见该包 pubspec 内的注释）。
+#  whisper_ggml   （third_party/whisper_ggml，2026-12 升至 2.14.1 / whisper.cpp v1.9.5）
+#    * 2.14.1 上游已自带 compileSdk 36、ffmpeg_kit ^3.4.2 与 crypto 依赖，
+#      2.6.0 时代的两个本地补丁（compileSdk 34 -> 36、ffmpeg_kit ^2.1.0 -> ^3.6.2）
+#      已被上游吸收，本地不再有补丁改动。继续以 path 形式 vendor 只为锁定
+#      原生引擎版本、保证可离线构建。
 #
 #  media_kit_libs_android_video   （third_party/media_kit_libs_android_video）
 #    * libmpv jar v1.1.7 -> v1.1.11，并同步 MD5。
-#    * 支持从 _temp/prebuilt/media_kit_android/<版本>/ 复用预置 jar，
+#    * 支持从 .temp/prebuilt/media_kit_android/<版本>/ 复用预置 jar，
 #      让 Android 构建不必访问 GitHub。
 #
 #  media_kit_video   （third_party/media_kit_video，基于 1.3.1）
@@ -79,8 +80,8 @@ dependencies:
 #      建 SurfaceProducer 纹理把手机 GPU 打满（起播卡顿 / 掉帧）。
 #    * 首次挂载 surface 不再重复切 vo + seek(0)，避免 HEVC 解码器二次初始化。
 #
-# 另：ffmpeg_kit_flutter_new_min 不再需要 dependency_overrides —— 放开 whisper_ggml
-# 的约束后，两边都直接依赖 ^3.6.2，冲突自然消失。
+# 另：ffmpeg_kit_flutter_new_min 不需要 dependency_overrides —— whisper_ggml
+# 2.14.1 自带 ^3.4.2 约束，与主工程的 ^3.6.2 兼容，冲突自然消失。
 dependency_overrides:
   whisper_ggml:
     path: third_party/whisper_ggml

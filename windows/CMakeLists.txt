@@ -47,11 +47,11 @@ add_definitions(-DUNICODE -D_UNICODE)
 # ── 离线构建：优先使用本地预置的 FFmpegKit Windows bundle ────────────────────
 # ffmpeg_kit_flutter_new_min 默认在构建时从 GitHub 下载 Windows 预编译库。
 # 为了让构建无需外网，仓库约定把解压好的 bundle（含 bin/libffmpegkit.dll）
-# 放在 _temp/prebuilt/ffmpeg_kit/bundle 下，构建时自动探测并优先使用；
+# 放在 .temp/prebuilt/ffmpeg_kit/bundle 下，构建时自动探测并优先使用；
 # 目录不存在时静默回退到插件默认的联网下载，不影响其他机器/CI。
 # 也可用 -DFFMPEGKIT_LOCAL_DIR=<path> 或环境变量显式指定，优先级更高。
 set(PFLX_FFMPEGKIT_LOCAL_BUNDLE
-  "${CMAKE_CURRENT_SOURCE_DIR}/../_temp/prebuilt/ffmpeg_kit/bundle"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../.temp/prebuilt/ffmpeg_kit/bundle"
   CACHE PATH "本地预置的 FFmpegKit Windows bundle（缺失则联网下载）")
 
 if(NOT FFMPEGKIT_LOCAL_DIR
@@ -77,11 +77,11 @@ endfunction()
 # ── 离线构建：复用本地预置的 media_kit 归档（libmpv / ANGLE） ───────────────
 # media_kit_libs_windows_video 的 CMake 会在配置阶段从 GitHub 下载这两个归档并
 # 逐个校验 MD5，任一失败即 FATAL_ERROR 中断构建。仓库约定把归档放在
-# _temp/prebuilt/media_kit/ 下，这里在插件配置之前拷进 CMAKE_BINARY_DIR
+# .temp/prebuilt/media_kit/ 下，这里在插件配置之前拷进 CMAKE_BINARY_DIR
 # （即 build/windows/x64/，插件读取的位置），插件命中后就不会再联网下载。
 # 目录或文件缺失时静默跳过，不影响其他机器/CI 的原有下载行为。
 set(PFLX_MEDIA_KIT_PREBUILT_DIR
-  "${CMAKE_CURRENT_SOURCE_DIR}/../_temp/prebuilt/media_kit")
+  "${CMAKE_CURRENT_SOURCE_DIR}/../.temp/prebuilt/media_kit")
 
 foreach(_pflx_archive
     "mpv-dev-x86_64-20230924-git-652a1dd.7z"
@@ -109,7 +109,7 @@ endforeach()
 # 想要小体积、不要图形字幕时：cmake 时传 -DPFLX_LIBMPV_ENHANCED=OFF 即可退回
 # media_kit 自带的裁剪版内核。
 #
-# 离线构建：把归档放到 _temp/prebuilt/libmpv_pgs/ 下即可跳过联网（见 README）。
+# 离线构建：把归档放到 .temp/prebuilt/libmpv_pgs/ 下即可跳过联网。
 option(PFLX_LIBMPV_ENHANCED
   "使用支持 PGS/VobSub 图形字幕的增强 libmpv（关闭则用 media_kit 自带裁剪版）" ON)
 
@@ -118,7 +118,7 @@ set(PFLX_LIBMPV_URL
   "https://github.com/zhongfly/mpv-winbuild/releases/download/2026-09-30-3186d369f9/${PFLX_LIBMPV_ARCHIVE_NAME}")
 set(PFLX_LIBMPV_MD5 "aa37a7093a33fcbdab33c8d0bd00ab34")
 set(PFLX_LIBMPV_PREBUILT_DIR
-  "${CMAKE_CURRENT_SOURCE_DIR}/../_temp/prebuilt/libmpv_pgs")
+  "${CMAKE_CURRENT_SOURCE_DIR}/../.temp/prebuilt/libmpv_pgs")
 set(PFLX_LIBMPV_SRC_DIR "${CMAKE_BINARY_DIR}/libmpv_pgs")
 set(PFLX_LIBMPV_DLL "${PFLX_LIBMPV_SRC_DIR}/libmpv-2.dll")
 

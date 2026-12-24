@@ -9,6 +9,7 @@ build_menu.ps1
 *.pyc
 *.swp
 .DS_Store
+**/.DS_Store
 Thumbs.db
 .atom/
 .build/
@@ -17,7 +18,7 @@ Thumbs.db
 .svn/
 .swiftpm/
 migrate_working_dir/
-_temp/
+.temp/
 bugreport*.zip
 
 
@@ -50,7 +51,7 @@ build/
 **/build/
 dist/
 **/dist/
-out_put/
+.output/
 /coverage/
 
 # Android related
@@ -63,6 +64,10 @@ out_put/
 **/android/key.properties
 *.jks
 *.keystore
+*.p12
+/keys/
+**/release.properties
+*signing*.properties
 **/android/**/build/
 .cxx/
 

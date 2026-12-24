@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:universal_io/io.dart';
 import 'package:whisper_ggml/src/models/whisper_model.dart';
 
+import 'model_download.dart';
 import 'models/whisper_result.dart';
 import 'whisper.dart';
 import 'whisper_live.dart';
@@ -71,7 +74,7 @@ class WhisperController {
       gateNoiseFloorCap: gateNoiseFloorCap,
     );
 
-    pcm16Stream.listen(
+    final StreamSubscription<Uint8List> audio = pcm16Stream.listen(
       session.feed,
       onDone: session.stop,
       onError: (Object e) {
@@ -79,6 +82,7 @@ class WhisperController {
         session.stop();
       },
     );
+    unawaited(session.done.whenComplete(audio.cancel));
 
     return session;
   }
@@ -102,6 +106,14 @@ class WhisperController {
   /// request, so the next transcription with the same model skips the
   /// multi-second load — see [TranscribeRequest.keepModelLoaded]. Release
   /// it with [releaseModel].
+  ///
+  /// [vadModelPath] enables whisper.cpp's built-in Silero VAD, trimming
+  /// non-speech before decoding; [vadSpeechPadMs] overrides the padding
+  /// kept around detected speech — see [TranscribeRequest.vadModelPath].
+  ///
+  /// [maxContext] bounds how much earlier text conditions each following
+  /// 30-second window; `0` stops a hallucinated phrase from repeating
+  /// across a long recording — see [TranscribeRequest.maxContext].
   Future<TranscribeResult?> transcribe({
     required WhisperModel model,
     required String audioPath,
@@ -109,10 +121,13 @@ class WhisperController {
     bool diarize = false,
     String? initialPrompt,
     bool noContext = false,
+    int? maxContext,
     bool suppressNonSpeechTokens = false,
     bool withSegments = false,
     bool splitOnWord = false,
     bool keepModelLoaded = false,
+    String? vadModelPath,
+    int? vadSpeechPadMs,
     void Function(int percent)? onProgress,
   }) async {
     await initModel(model);
@@ -133,8 +148,11 @@ class WhisperController {
           diarize: diarize,
           initialPrompt: initialPrompt,
           noContext: noContext,
+          maxContext: maxContext,
           suppressNonSpeechTokens: suppressNonSpeechTokens,
           keepModelLoaded: keepModelLoaded,
+          vadModelPath: vadModelPath,
+          vadSpeechPadMs: vadSpeechPadMs,
         ),
         modelPath: _modelPath,
         onProgress: onProgress,
@@ -184,21 +202,24 @@ class WhisperController {
     return '$_dir/ggml-${model.modelName}.bin';
   }
 
-  /// Download [model] to [destinationPath]
+  /// Downloads [model] to [getPath], unless a complete copy is already
+  /// there, and returns its path.
+  ///
+  /// [transcribe] and [transcribeLive] use this file but never download it,
+  /// so call this first. The download streams to a temporary file and only
+  /// replaces the model once its size and SHA-256 match the published
+  /// file: a failed download throws an [HttpException] and leaves nothing
+  /// behind, so it can simply be retried. A file of the wrong size at the
+  /// path, such as an error page an earlier version saved as the model, is
+  /// downloaded again. Concurrent calls share one download.
   Future<String> downloadModel(WhisperModel model) async {
-    if (!File(await getPath(model)).existsSync()) {
-      final request = await HttpClient().getUrl(model.modelUri);
-
-      final response = await request.close();
-
-      final bytes = await consolidateHttpClientResponseBytes(response);
-
-      final File file = File(await getPath(model));
-      await file.writeAsBytes(bytes);
-
-      return file.path;
-    } else {
-      return await getPath(model);
-    }
+    final String path = await getPath(model);
+    await downloadIfMissing(
+      model.modelUri,
+      File(path),
+      size: model.sizeBytes,
+      sha256: model.sha256,
+    );
+    return path;
   }
 }
