@@ -60,7 +60,7 @@ dependencies:
   flutter_lyric: ^4.1.0
 
 # ── 本地 vendor 的插件（third_party/）─────────────────────────────────────────
-# 这两个包都是"上游有一处必须改、但改不到 pub 缓存里"的情况，各自文件内用
+# 这几个包都是"上游有一处必须改、但改不到 pub 缓存里"的情况，各自文件内用
 # 【本仓库补丁】标注了改动点。以后升级上游版本时，记得把补丁一并带上。
 #
 #  whisper_ggml   （third_party/whisper_ggml）
@@ -74,6 +74,11 @@ dependencies:
 #    * 支持从 _temp/prebuilt/media_kit_android/<版本>/ 复用预置 jar，
 #      让 Android 构建不必访问 GitHub。
 #
+#  media_kit_video   （third_party/media_kit_video，基于 1.3.1）
+#    * Android 视频输出纹理按最长边 1920 等比限幅，避免 4K 视频按原分辨率
+#      建 SurfaceProducer 纹理把手机 GPU 打满（起播卡顿 / 掉帧）。
+#    * 首次挂载 surface 不再重复切 vo + seek(0)，避免 HEVC 解码器二次初始化。
+#
 # 另：ffmpeg_kit_flutter_new_min 不再需要 dependency_overrides —— 放开 whisper_ggml
 # 的约束后，两边都直接依赖 ^3.6.2，冲突自然消失。
 dependency_overrides:
@@ -81,6 +86,8 @@ dependency_overrides:
     path: third_party/whisper_ggml
   media_kit_libs_android_video:
     path: third_party/media_kit_libs_android_video
+  media_kit_video:
+    path: third_party/media_kit_video
 
 dev_dependencies:
   flutter_test:

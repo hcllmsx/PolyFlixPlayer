@@ -22,6 +22,7 @@ const String _kAiAsrThreads = 'aiAsrThreads';
 const String _kAiAsrForceCpu = 'aiAsrForceCpu';
 const String _kResumePlayback = 'resumePlayback';
 const String _kResumeMinVideoSeconds = 'resumeMinVideoSeconds';
+const String _kHomeOrientationMode = 'homeOrientationMode';
 
 // 翻译相关存储键
 const String _kAiTranslationEnabled = 'aiTranslationEnabled';
@@ -43,6 +44,13 @@ const String _kAiTranslationVerifiedEngineKey = 'aiTranslationVerifiedEngineKey'
 ///
 /// 放在这里而不是设置页里：读取时要用它校验存储值，避免脏数据落到界面上。
 const List<int> resumeMinVideoOptions = [0, 30, 60, 120, 300];
+
+/// 首页（播放列表 / 设置等）的屏幕方向策略可选值：
+/// - 'system'  ：跟随系统（按系统自动旋转开关与手机传感器的方向）；
+/// - 'portrait'：强制竖屏。
+///
+/// 播放页不受此设置限制，仍会按视频横竖版自动转屏。
+const List<String> homeOrientationModeOptions = ['system', 'portrait'];
 
 /// 打开视频后是否让播放窗口自动适应视频画面比例（仅桌面端生效）。
 ///
@@ -129,6 +137,12 @@ final ValueNotifier<bool> resumePlaybackEnabled = ValueNotifier<bool>(true);
 /// 所以给几档让用户自己定（见 [resumeMinVideoOptions]）。
 final ValueNotifier<int> resumeMinVideoSeconds = ValueNotifier<int>(60);
 
+/// 首页（播放列表 / 设置等）的屏幕方向策略，见 [homeOrientationModeOptions]。
+///
+/// 默认跟随系统：退出播放页后首页方向由系统自动旋转设置与重力传感器决定；
+/// 选"强制竖屏"后，首页始终竖屏（播放页仍会按视频横竖版自动转屏）。
+final ValueNotifier<String> homeOrientationMode = ValueNotifier<String>('system');
+
 /// 从本地存储载入设置，应在 runApp 之前调用一次。
 Future<void> loadAppSettings() async {
   final store = AppStore.instance;
@@ -150,6 +164,10 @@ Future<void> loadAppSettings() async {
   resumeMinVideoSeconds.value = resumeMinVideoOptions.contains(resumeMin)
       ? resumeMin
       : 60;
+  final savedHomeOrientation = store.getString(_kHomeOrientationMode) ?? 'system';
+  homeOrientationMode.value = homeOrientationModeOptions.contains(savedHomeOrientation)
+      ? savedHomeOrientation
+      : 'system';
 
   // 翻译设置读取
   aiTranslationEnabled.value = store.getBool(_kAiTranslationEnabled, true);
@@ -290,5 +308,13 @@ Future<void> setResumePlaybackEnabled(bool value) async {
 Future<void> setResumeMinVideoSeconds(int value) async {
   resumeMinVideoSeconds.value = value;
   await AppStore.instance.setInt(_kResumeMinVideoSeconds, value);
+}
+
+/// 写入首页屏幕方向策略（'system' 跟随系统 / 'portrait' 强制竖屏）。
+Future<void> setHomeOrientationMode(String value) async {
+  final normalized =
+      homeOrientationModeOptions.contains(value) ? value : 'system';
+  homeOrientationMode.value = normalized;
+  await AppStore.instance.setString(_kHomeOrientationMode, normalized);
 }
 

@@ -37,6 +37,7 @@ import '../subtitle/subtitle_generator.dart';
 import '../subtitle/subtitle_overlay.dart';
 import '../subtitle/translation/builtin_subtitle_extractor.dart';
 import '../subtitle/translation/translation_service.dart';
+import '../utils/home_orientation.dart';
 import '../utils/native_file_helper.dart';
 import '../utils/platform_media_helper.dart';
 import '../utils/platform_utils.dart';
@@ -145,6 +146,15 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   /// 移动端是否已按当前媒体类型/视频宽高比应用过自动横竖屏。
   /// 每次切换播放源重置；同一片源内只自动切一次，避免覆盖用户手动切换的方向。
   bool _autoOrientationApplied = false;
+
+  /// 是否已排队等待"起播稳定后再自动转屏"。
+  ///
+  /// 转屏会触发 Activity 重建与整页重新布局，起播阶段同时做会叠加首帧解码
+  /// 造成明显卡顿，所以延后到首帧开始播放之后再执行。
+  bool _autoOrientScheduled = false;
+
+  /// 自动转屏的延迟计时器。
+  Timer? _autoOrientTimer;
 
   /// 正在退出播放页，防止退出流程被重复触发。
   bool _closing = false;
@@ -456,12 +466,15 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
 
   @override
   void dispose() {
+    // 页面已销毁：标记退出状态，防止尚未完成的异步动作（自动转屏等）继续执行。
+    _closing = true;
     if (isDesktopPlatform) windowManager.removeListener(this);
     aiSubtitleEnabled.removeListener(_onAiSubtitleSettingChanged);
     aiTranslationEnabled.removeListener(_onAiSubtitleSettingChanged);
     AiTaskManager.instance.removeListener(_onAiTaskManagerUpdated);
     _asrProgressSub?.cancel();
     _aiRestoreDebounce?.cancel();
+    _autoOrientTimer?.cancel();
     _cancelAutoHide();
     _osdTimer?.cancel();
     _restartHintTimer?.cancel();
@@ -471,12 +484,9 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
       if (_brightnessModified) {
         PlatformMediaHelper.resetBrightness();
       }
-      SystemChrome.setPreferredOrientations([
-        DeviceOrientation.portraitUp,
-        DeviceOrientation.portraitDown,
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
+      // 返回首页时按"首页屏幕方向"设置恢复：强制竖屏则锁回竖屏，
+      // 跟随系统则交还给系统（见 utils/home_orientation.dart）。
+      applyHomeOrientationPolicy();
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       SystemChrome.setSystemUIOverlayStyle(
         const SystemUiOverlayStyle(
@@ -527,9 +537,22 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   Future<void> _toggleOrientation() async {
     // 屏幕方向是移动端概念，桌面端窗口没有"竖屏/横屏"之分。
     if (!isMobilePlatform) return;
+    _autoOrientTimer?.cancel();
+    _autoOrientScheduled = false;
     _autoOrientationApplied = true;
     await _applyMobileOrientation(landscape: !_isLandscape);
     _scheduleAutoHide();
+  }
+
+  /// 等视频真正开始播放（位置往前走了一点）再转屏，避免和首帧解码抢资源。
+  ///
+  /// 超时也会继续，保证题目里的"自动横屏"不会被漏掉。
+  Future<void> _waitForPlaybackStart() async {
+    final deadline = DateTime.now().add(const Duration(milliseconds: 1200));
+    while (mounted && !_closing && DateTime.now().isBefore(deadline)) {
+      if (_playing && _position > const Duration(milliseconds: 40)) return;
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
   }
 
   /// 移动端根据媒体类型与视频真实显示宽高自动选择横竖屏：
@@ -543,6 +566,8 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     }
     if (_isAudioSource) {
       _autoOrientationApplied = true;
+      _autoOrientTimer?.cancel();
+      _autoOrientScheduled = false;
       await _applyMobileOrientation(landscape: false);
       return;
     }
@@ -551,8 +576,22 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     if (videoWidth == null || videoHeight == null) return;
     if (videoWidth <= 0 || videoHeight <= 0) return;
 
-    _autoOrientationApplied = true;
-    await _applyMobileOrientation(landscape: videoWidth > videoHeight);
+    // 已经在排队就等那一次统一处理；期间若用户手动转了屏，
+    // _autoOrientationApplied 会被置 true，这里也会直接跳过。
+    if (_autoOrientScheduled) return;
+    _autoOrientScheduled = true;
+    _autoOrientTimer?.cancel();
+    _autoOrientTimer = Timer(const Duration(milliseconds: 220), () async {
+      _autoOrientScheduled = false;
+      if (!mounted || _closing || _autoOrientationApplied) return;
+      await _waitForPlaybackStart();
+      if (!mounted || _closing || _autoOrientationApplied) return;
+      final w = _player.state.width;
+      final h = _player.state.height;
+      if (w == null || h == null || w <= 0 || h <= 0) return;
+      _autoOrientationApplied = true;
+      await _applyMobileOrientation(landscape: w > h);
+    });
   }
 
   Future<void> _initPlayer() async {
@@ -644,6 +683,9 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     _autoSubtitleApplied = false;
     _windowFitApplied = false;
     _autoOrientationApplied = false;
+    _autoOrientScheduled = false;
+    _autoOrientTimer?.cancel();
+    _autoOrientTimer = null;
     if (isMobilePlatform && _isAudioSource) {
       unawaited(_maybeAutoOrientForMedia());
     }
@@ -2772,7 +2814,15 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      onPopInvokedWithResult: (_, _) {},
+      onPopInvokedWithResult: (didPop, _) {
+        // 系统返回手势 / 返回键直接 pop 时不会走 _closePlayer；
+        // 这里立刻标记退出并取消尚未执行的延迟转屏，避免退出动画期间又切回横屏。
+        if (didPop) {
+          _closing = true;
+          _autoOrientTimer?.cancel();
+          _autoOrientScheduled = false;
+        }
+      },
       child: Scaffold(
         backgroundColor: Colors.black,
         body: _ready

@@ -14,6 +14,7 @@ import '../subtitle/model_catalog_sheet.dart';
 import '../subtitle/model_manager.dart';
 import '../subtitle/whisper_server.dart';
 import '../utils/app_snack_bar.dart';
+import '../utils/home_orientation.dart';
 import '../utils/native_file_helper.dart';
 import '../utils/platform_utils.dart';
 import 'about_page.dart';
@@ -267,6 +268,7 @@ class _SettingsPageState extends State<SettingsPage> {
               resumePlaybackEnabled,
               resumeMinVideoSeconds,
               fitWindowToVideo,
+              homeOrientationMode,
             ]),
             builder: (context, _) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -322,6 +324,42 @@ class _SettingsPageState extends State<SettingsPage> {
                     subtitle: const Text('打开视频后把播放窗口调整成该视频的画面比例，尽量减少黑边。'),
                     value: fitWindowToVideo.value,
                     onChanged: (value) => setFitWindowToVideo(value),
+                  ),
+                ],
+                if (isMobilePlatform) ...[
+                  const Divider(height: 1),
+                  ListTile(
+                    leading: Icon(
+                      Icons.screen_rotation_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: const Text('返回首页的方向'),
+                    subtitle: const Text(
+                      '「跟随系统」按手机方向自动横竖屏；'
+                      '「强制竖屏」回到首页始终竖屏。'
+                      '播放页仍按视频自动转屏。',
+                    ),
+                    trailing: DropdownButton<String>(
+                      value: homeOrientationMode.value,
+                      focusColor: Colors.transparent,
+                      underline: const SizedBox.shrink(),
+                      items: const [
+                        DropdownMenuItem<String>(
+                          value: 'system',
+                          child: Text('跟随系统', style: TextStyle(fontSize: 13)),
+                        ),
+                        DropdownMenuItem<String>(
+                          value: 'portrait',
+                          child: Text('强制竖屏', style: TextStyle(fontSize: 13)),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        if (value == null) return;
+                        setHomeOrientationMode(value);
+                        // 立刻生效：当前就在首页，切换后直接按新策略转向。
+                        applyHomeOrientationPolicy();
+                      },
+                    ),
                   ),
                 ],
               ],

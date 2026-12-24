@@ -276,14 +276,16 @@ abstract final class ExternalSubtitleLoader {
     try {
       final videoFile = File(videoPath);
       final dir = videoFile.parent;
-      if (!dir.existsSync()) return const [];
+      if (!await dir.exists()) return const [];
 
       final name = fileNameOf(videoPath).toLowerCase();
       final dot = name.lastIndexOf('.');
       final base = dot > 0 ? name.substring(0, dot) : name;
 
       final matches = <({int rank, String path})>[];
-      for (final entity in dir.listSync()) {
+      // 用异步目录遍历代替 listSync()：大目录（如相机目录几百个文件）同步
+      // 列举会卡住主 isolate，起播阶段正是页面转场最吃帧的时候。
+      await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
         final lower = fileNameOf(entity.path).toLowerCase();
         final extDot = lower.lastIndexOf('.');

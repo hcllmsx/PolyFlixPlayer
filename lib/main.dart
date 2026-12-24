@@ -11,6 +11,7 @@ import 'subtitle/ai_task_manager.dart';
 import 'subtitle/device_capability.dart';
 import 'subtitle/whisper_server.dart';
 import 'utils/app_snack_bar.dart';
+import 'utils/home_orientation.dart';
 import 'utils/native_file_helper.dart';
 import 'utils/platform_utils.dart';
 
@@ -43,6 +44,8 @@ Future<void> main() async {
   }
   // 设置在首帧之前读上来，否则界面会先按默认值渲染再跳变。
   await loadAppSettings();
+  // 按"首页屏幕方向"设置决定启动时首页的朝向（强制竖屏 / 跟随系统）。
+  await applyHomeOrientationPolicy();
   // 恢复持久化的 AI 识别任务记录（历史记录 + 上次异常退出时的中断标记）
   await AiTaskManager.instance.loadPersisted();
   // 异步检查设备硬件能力：若不满足最低要求（如低配模拟器），强制将 AI 字幕总开关关闭
