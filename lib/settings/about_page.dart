@@ -468,7 +468,7 @@ class _AboutPageState extends State<AboutPage> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _checkingUpdate ? null : _checkUpdate,
               ),
-              const Divider(height: 1, indent: 56),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.language_rounded),
                 title: const Text('软件官网'),
@@ -476,7 +476,7 @@ class _AboutPageState extends State<AboutPage> {
                 trailing: const Icon(Icons.open_in_new_rounded, size: 18),
                 onTap: () => _openUrl('https://polyflix.sxrec.com/'),
               ),
-              const Divider(height: 1, indent: 56),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.code_rounded),
                 title: const Text('开源链接'),
@@ -485,7 +485,7 @@ class _AboutPageState extends State<AboutPage> {
                 onTap: () =>
                     _openUrl('https://github.com/hcllmsx/PolyFlixPlayer'),
               ),
-              const Divider(height: 1, indent: 56),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: const Icon(Icons.person_outline_rounded),
                 title: const Text('联系作者'),

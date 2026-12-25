@@ -323,7 +323,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
               onChanged: (val) => setAiTranslationEnabled(val),
             ),
             if (isEnabled) ...[
-              const Divider(height: 1),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                 child: Column(
@@ -452,15 +452,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Icon(Icons.memory_rounded, size: 18, color: scheme.primary),
-            const SizedBox(width: 8),
-            _cardSectionTitle('本地离线翻译（Hy-MT3 GGUF）'),
-          ],
-        ),
-        const SizedBox(height: 12),
-
         // 本地运行方式二选一，与在线 API 的「百度 / Azure」同级
         _cardSectionTitle('本地运行方式'),
         const SizedBox(height: 8),
@@ -593,7 +584,10 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
               color: scheme.onSurfaceVariant,
             ),
           ),
-        if (isDesktop) const Divider(height: 24) else const SizedBox(height: 12),
+        if (isDesktop)
+          const Divider(height: 24)
+        else
+          const SizedBox(height: 12),
 
         // 2. 模型选择与已导入列表（与识别模型管理同结构）
         Row(
@@ -918,29 +912,14 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
         ),
         const SizedBox(height: 14),
 
-        // 表单区
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.25),
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(
-              color: scheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (provider == 'baidu') ...[
-                _buildBaiduForm(scheme),
-              ] else ...[
-                _buildAzureForm(scheme),
-              ],
-              const SizedBox(height: 14),
-              _buildTestButton(enabled: true, isInUse: _checkIfInUse()),
-            ],
-          ),
-        ),
+        // 表单区（与本地模型设置保持一致：直接平铺，不再套一层卡片）
+        if (provider == 'baidu') ...[
+          _buildBaiduForm(scheme),
+        ] else ...[
+          _buildAzureForm(scheme),
+        ],
+        const SizedBox(height: 14),
+        _buildTestButton(enabled: true, isInUse: _checkIfInUse()),
       ],
     );
   }
@@ -952,21 +931,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Icon(Icons.vpn_key_outlined, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              '百度翻译 API 配置',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
         // 模式切换：大模型翻译 (LLM) vs 通用翻译 (NMT)
         Text(
           '翻译模式',
@@ -1045,21 +1009,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Icon(Icons.vpn_key_outlined, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              '微软 Azure 翻译服务配置',
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: scheme.onSurface,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
         TextField(
           controller: _azureKeyCtrl,
           obscureText: _obscureAzureKey,

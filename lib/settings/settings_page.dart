@@ -270,7 +270,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 // 关掉续播后，下面这条设置就没有意义了，一起收起来
                 if (resumePlaybackEnabled.value) ...[
-                  const Divider(height: 1),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
                   ListTile(
                     leading: Icon(
                       Icons.movie_filter_outlined,
@@ -298,7 +298,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
                 if (isDesktopPlatform) ...[
-                  const Divider(height: 1),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
                   SwitchListTile(
                     secondary: Icon(
                       Icons.aspect_ratio_rounded,
@@ -310,7 +310,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ],
                 if (isMobilePlatform) ...[
-                  const Divider(height: 1),
+                  const Divider(height: 1, indent: 16, endIndent: 16),
                   ListTile(
                     leading: Icon(
                       Icons.screen_rotation_rounded,
@@ -398,10 +398,10 @@ class _SettingsPageState extends State<SettingsPage> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Divider(height: 1),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
                       // 先引擎、后模型：与翻译设置保持同一顺序，先备好运行引擎再选模型。
                       _buildAsrPerformanceRow(scheme),
-                      const Divider(height: 1),
+                      const Divider(height: 1, indent: 16, endIndent: 16),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                         child: Row(
@@ -554,7 +554,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _openHelp,
               ),
-              const Divider(height: 1, indent: 56),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: Icon(
                   Icons.info_outline_rounded,
@@ -569,7 +569,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   ).push(MaterialPageRoute(builder: (_) => const AboutPage()));
                 },
               ),
-              const Divider(height: 1, indent: 56),
+              const Divider(height: 1, indent: 16, endIndent: 16),
               ListTile(
                 leading: Icon(Icons.forum_rounded, color: scheme.primary),
                 title: const Text('QQ 频道社区'),
