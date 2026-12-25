@@ -112,19 +112,24 @@ runs:
         $exe = Get-ChildItem -Path $dir -Recurse -Filter 'rclone.exe' | Select-Object -First 1
         if (-not $exe) { throw 'rclone.exe was not found in the downloaded archive.' }
         $config = Join-Path $env:RUNNER_TEMP 'rclone.conf'
+        $libmpv = '.temp/prebuilt/libmpv_pgs/mpv-dev-lgpl-x86_64-20260930-git-3186d369f9.7z'
         try {
           $bytes = [System.Convert]::FromBase64String(($env:RCLONE_CONF_B64 -replace '\s', ''))
           [System.IO.File]::WriteAllBytes($config, $bytes)
           $src = $env:RCLONE_TARGET.TrimEnd('/') + '/_prebuilt'
+          Write-Output "Restoring prebuilt native libraries from $src"
           & $exe.FullName --config "$config" copy "$src" '.temp/prebuilt'
           if ($LASTEXITCODE -ne 0) { throw "Failed to restore prebuilt libraries from $src." }
+          if (-not (Test-Path -LiteralPath $libmpv)) {
+            $remoteFiles = & $exe.FullName --config "$config" lsf "$src/" -R --files-only 2>$null | Select-Object -First 20
+            $detail = if ($remoteFiles) { "Files currently under ${src}:`n$($remoteFiles -join "`n")" } else { "No files found under $src. Upload .temp/prebuilt contents to <RCLONE_TARGET>/_prebuilt first." }
+            throw "Missing prebuilt libmpv archive: $libmpv.`n$detail"
+          }
+          $md5 = (Get-FileHash -LiteralPath $libmpv -Algorithm MD5).Hash.ToLowerInvariant()
+          if ($md5 -ne 'aa37a7093a33fcbdab33c8d0bd00ab34') { throw "Prebuilt libmpv MD5 mismatch: $md5" }
         } finally {
           Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue
         }
-        $libmpv = '.temp/prebuilt/libmpv_pgs/mpv-dev-lgpl-x86_64-20260930-git-3186d369f9.7z'
-        if (-not (Test-Path -LiteralPath $libmpv)) { throw "Missing prebuilt libmpv archive: $libmpv" }
-        $md5 = (Get-FileHash -LiteralPath $libmpv -Algorithm MD5).Hash.ToLowerInvariant()
-        if ($md5 -ne 'aa37a7093a33fcbdab33c8d0bd00ab34') { throw "Prebuilt libmpv MD5 mismatch: $md5" }
         Write-Output 'Prebuilt native libraries restored and verified.'
 
     - name: Restore Android release signing
