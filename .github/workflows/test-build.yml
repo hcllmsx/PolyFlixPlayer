@@ -38,6 +38,8 @@ jobs:
           keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           key_alias: ${{ secrets.ANDROID_KEY_ALIAS }}
           key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          rclone_conf_b64: ${{ secrets.RCLONE_CONF_B64 }}
+          rclone_target: ${{ secrets.RCLONE_TARGET }}
 
       - name: Stage test build to object storage
         if: inputs.upload_to_bucket

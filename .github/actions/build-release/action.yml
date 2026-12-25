@@ -18,6 +18,12 @@ inputs:
   key_password:
     description: Android release key password
     required: true
+  rclone_conf_b64:
+    description: Base64 of rclone.conf for restoring .temp/prebuilt native libraries
+    required: true
+  rclone_target:
+    description: Base rclone target holding the _prebuilt directory
+    required: true
 outputs:
   version:
     description: Version read from VERSION
@@ -88,6 +94,38 @@ runs:
       run: |
         flutter pub get
         if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
+
+    - name: Restore prebuilt native libraries
+      shell: pwsh
+      env:
+        RCLONE_CONF_B64: ${{ inputs.rclone_conf_b64 }}
+        RCLONE_TARGET: ${{ inputs.rclone_target }}
+      run: |
+        if (-not $env:RCLONE_CONF_B64 -or -not $env:RCLONE_TARGET) {
+          throw 'Secrets RCLONE_CONF_B64 and RCLONE_TARGET are required to restore prebuilt native libraries.'
+        }
+        $ProgressPreference = 'SilentlyContinue'
+        $zip = Join-Path $env:RUNNER_TEMP 'rclone.zip'
+        $dir = Join-Path $env:RUNNER_TEMP 'rclone'
+        Invoke-WebRequest -Uri 'https://downloads.rclone.org/rclone-current-windows-amd64.zip' -OutFile $zip
+        Expand-Archive -Path $zip -DestinationPath $dir -Force
+        $exe = Get-ChildItem -Path $dir -Recurse -Filter 'rclone.exe' | Select-Object -First 1
+        if (-not $exe) { throw 'rclone.exe was not found in the downloaded archive.' }
+        $config = Join-Path $env:RUNNER_TEMP 'rclone.conf'
+        try {
+          $bytes = [System.Convert]::FromBase64String(($env:RCLONE_CONF_B64 -replace '\s', ''))
+          [System.IO.File]::WriteAllBytes($config, $bytes)
+          $src = $env:RCLONE_TARGET.TrimEnd('/') + '/_prebuilt'
+          & $exe.FullName --config "$config" copy "$src" '.temp/prebuilt'
+          if ($LASTEXITCODE -ne 0) { throw "Failed to restore prebuilt libraries from $src." }
+        } finally {
+          Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue
+        }
+        $libmpv = '.temp/prebuilt/libmpv_pgs/mpv-dev-lgpl-x86_64-20260930-git-3186d369f9.7z'
+        if (-not (Test-Path -LiteralPath $libmpv)) { throw "Missing prebuilt libmpv archive: $libmpv" }
+        $md5 = (Get-FileHash -LiteralPath $libmpv -Algorithm MD5).Hash.ToLowerInvariant()
+        if ($md5 -ne 'aa37a7093a33fcbdab33c8d0bd00ab34') { throw "Prebuilt libmpv MD5 mismatch: $md5" }
+        Write-Output 'Prebuilt native libraries restored and verified.'
 
     - name: Restore Android release signing
       shell: pwsh
