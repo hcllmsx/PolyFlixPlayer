@@ -402,7 +402,9 @@ const List<_HelpSection> _sections = [
             '导入 whisper.cpp 官方预编译包后，可用 NVIDIA 显卡（CUDA）或 CPU 加速库提速。',
         points: [
           '下载位置：whisper.cpp 官方 GitHub Tags（b 开头的滚动标签，如 b5907），按「浏览全部引擎」表格中的同名 zip 下载后，用「导入引擎」导入。',
-          '纯 CPU 机器可选 whisper-blas-bin-x64.zip（CPU + OpenBLAS）；NVIDIA 显卡按驱动新旧选 CUDA 12.4 或 CUDA 11.8 版本。',
+          '纯 CPU 机器可选 whisper-blas-bin-x64.zip（CPU + OpenBLAS）；NVIDIA 显卡按驱动支持的 CUDA 版本选：'
+              '在命令提示符运行 nvidia-smi，看右上角「CUDA Version」——显示 12.4 及以上（如 12.8、13.5）选 '
+              'CUDA 12.4 包；只显示 11.x 或驱动较旧选 CUDA 11.8 包；低于 11.8 请先更新 NVIDIA 驱动，或改用 CPU 包。',
           '同类型有多个引擎包时，默认使用最近导入的那个；不需要的包可在「引擎目录」中删除。',
           '导入 CUDA 引擎包前请确认显卡驱动较新；识别报错时可打开「强制使用 CPU 识别」排查，无需删除引擎包。',
         ],
@@ -439,6 +441,10 @@ const List<_HelpSection> _sections = [
               '如需显卡加速，可到 llama.cpp 官方 GitHub Tags（b 开头的滚动标签，如 b13710）中下载 '
               'llama-bXXXXX-bin-win-vulkan-x64.zip（约 30MB）或 CUDA 版本，再用「导入引擎」导入；'
               'v1.x 正式版标签只含源码与 nightly-tag.txt，没有二进制包。',
+          'CUDA 12.4 还是 13.5：在命令提示符运行 nvidia-smi，看右上角「CUDA Version」——'
+              '例如显示 12.8 就选 CUDA 12.4 包；显示 13.5 且显卡是 GTX 16 / RTX 20 系及以后，可选 CUDA 13.5 包（体积更小，也可保守用 12.4）；'
+              'GTX 10 系及更老的 Pascal 显卡、或不确定驱动版本时一律选 CUDA 12.4。'
+              'CUDA 包必须同时下载同版本号的 cudart 运行库并解压到同一文件夹；嫌麻烦可直接用 Vulkan 包（NVIDIA / AMD / Intel 通用）。',
           '导入的 GPU 引擎包驱动异常时，可勾选「强制使用 CPU 推理」（加 -ngl 0 回退内置 CPU 引擎），无需删除引擎包。',
           'Android 端无需导入引擎包（引擎随应用提供，仅 64 位 ARM 设备支持）；32 位 ARM、x86 模拟器或 Android 8 及以下系统请改用「连接已有服务」。',
         ],

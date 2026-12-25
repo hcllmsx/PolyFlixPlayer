@@ -70,13 +70,19 @@ class LlamaEnginePack {
   /// llama.cpp 构建版本（如 `llama-b13683`）；读不到时为 null。
   final String? version;
 
+  /// 所在目录名：同类型多个包靠它区分（如 `cuda` / `cuda-2`）。
+  String get dirName => dirPath
+      .split(Platform.pathSeparator)
+      .where((s) => s.isNotEmpty)
+      .last;
+
   String get displayName {
     if (bundled) {
       return '${Platform.isAndroid ? '内置 ARM64 翻译引擎' : '内置 CPU 翻译引擎'}'
           '（$kBundledLlamaEngineVersion）';
     }
     final ver = version;
-    return '${kind.label} 翻译引擎包${ver == null ? '' : '（$ver）'}';
+    return '${kind.label} 翻译引擎包（$dirName${ver == null ? '' : ' $ver'}）';
   }
 
   bool get supportsGpu => !bundled && kind != LlamaEngineKind.cpu;
@@ -94,6 +100,13 @@ class LlamaEngineImportResult {
   final String message;
   final LlamaEnginePack? pack;
 }
+
+/// 同类型翻译引擎包已存在时的决策回调（与识别引擎包的
+/// [EngineDuplicateAction] 共用同一套语义）。
+typedef LlamaEngineDuplicateHandler = Future<EngineDuplicateAction> Function(
+  LlamaEngineKind kind,
+  LlamaEnginePack existing,
+);
 
 /// 本地翻译引擎包管理器。
 class LlamaEnginePackManager {
@@ -157,12 +170,60 @@ class LlamaEnginePackManager {
         );
       }
     }
+    // 同类型存在多个用户导入包时按目录修改时间倒序（最近导入的在前），
+    // 配合调用方的 firstOrNull 让「刚导入的包立刻生效」；再追加内置引擎。
+    packs.sort((a, b) {
+      final cmp = _lastModified(b.dirPath).compareTo(_lastModified(a.dirPath));
+      return cmp != 0 ? cmp : a.dirPath.compareTo(b.dirPath);
+    });
     // 内置引擎放最后：resolvePreferred 里 GPU 优先；CPU 则先挑用户导入的包。
     final bundled = await _resolveBundledWindowsPack();
     if (bundled != null && seen.add(bundled.dirPath.toLowerCase())) {
       packs.add(bundled);
     }
     return packs;
+  }
+
+  /// 同类型存在多个引擎包时取最近导入的（目录修改时间最新）。
+  LlamaEnginePack _newest(List<LlamaEnginePack> packs) {
+    final sorted = [...packs];
+    sorted.sort((a, b) {
+      final cmp = _lastModified(b.dirPath).compareTo(_lastModified(a.dirPath));
+      return cmp != 0 ? cmp : a.dirPath.compareTo(b.dirPath);
+    });
+    return sorted.first;
+  }
+
+  DateTime _lastModified(String dirPath) {
+    try {
+      return Directory(dirPath).statSync().modified;
+    } catch (_) {
+      return DateTime.fromMillisecondsSinceEpoch(0);
+    }
+  }
+
+  /// 规划落地目录：同类型已存在时追加序号（如 `cuda-2`），避免覆盖已有引擎包。
+  Directory _allocateTargetDir(Directory root, LlamaEngineKind kind) {
+    final sep = Platform.pathSeparator;
+    var candidate = Directory('${root.path}$sep${kind.dirName}');
+    var index = 2;
+    while (candidate.existsSync()) {
+      candidate = Directory('${root.path}$sep${kind.dirName}-$index');
+      index++;
+    }
+    return candidate;
+  }
+
+  /// 按 zip 条目名判断引擎类型（用于解压前预检）。
+  LlamaEngineKind _detectKindFromEntries(List<String> entries) {
+    var hasVulkan = false;
+    for (final entry in entries) {
+      final name = entry.toLowerCase();
+      if (!name.contains('ggml-')) continue;
+      if (name.contains('cuda')) return LlamaEngineKind.cuda;
+      if (name.contains('vulkan')) hasVulkan = true;
+    }
+    return hasVulkan ? LlamaEngineKind.vulkan : LlamaEngineKind.cpu;
   }
 
   /// 定位 Windows 随安装包内置的 CPU 翻译引擎；不存在时返回 null。
@@ -218,10 +279,13 @@ class LlamaEnginePackManager {
 
   /// 从 llama.cpp 官方 Windows 预编译 zip 导入引擎包。
   ///
-  /// 同类型已存在时直接替换（导入前调用方应先停掉正在运行的翻译服务）。
+  /// 与识别引擎包一致：发现已有同类型用户导入包时先调 [onDuplicateKind] 询问
+  /// 替换 / 保留两个 / 取消（未提供回调时默认保留两个，不静默覆盖）。
+  /// 导入前调用方应先停掉正在运行的翻译服务。
   Future<LlamaEngineImportResult> importFromZip(
     String zipPath, {
     void Function(int writtenBytes)? onProgress,
+    LlamaEngineDuplicateHandler? onDuplicateKind,
   }) async {
     if (!Platform.isWindows) {
       return const LlamaEngineImportResult(
@@ -257,13 +321,35 @@ class LlamaEnginePackManager {
         );
       }
 
+      // 预检：先只读压缩包索引，同类型冲突在解压前就问清楚（大包解压很慢）。
       final entries = await EnginePackManager.listZipEntries(zipPath);
-      if (entries != null &&
-          !entries.any((e) => e.toLowerCase().endsWith('llama-server.exe'))) {
-        return const LlamaEngineImportResult(
-          success: false,
-          message: '压缩包内没有 llama-server.exe，不像是 llama.cpp 的引擎包',
-        );
+      EngineDuplicateAction? duplicateAction;
+      LlamaEnginePack? existingSameKind;
+      if (entries != null) {
+        if (!entries.any(
+          (e) => e.toLowerCase().endsWith('llama-server.exe'),
+        )) {
+          return const LlamaEngineImportResult(
+            success: false,
+            message: '压缩包内没有 llama-server.exe，不像是 llama.cpp 的引擎包',
+          );
+        }
+        final probedKind = _detectKindFromEntries(entries);
+        final sameKind = (await resolveAll())
+            .where((p) => !p.bundled && p.kind == probedKind)
+            .toList();
+        if (sameKind.isNotEmpty) {
+          existingSameKind = _newest(sameKind);
+          duplicateAction = onDuplicateKind != null
+              ? await onDuplicateKind(probedKind, existingSameKind)
+              : EngineDuplicateAction.keepBoth;
+          if (duplicateAction == EngineDuplicateAction.cancel) {
+            return const LlamaEngineImportResult(
+              success: false,
+              message: '已取消导入：引擎目录中已有同类型的引擎包',
+            );
+          }
+        }
       }
 
       root.createSync(recursive: true);
@@ -288,15 +374,23 @@ class LlamaEnginePackManager {
       }
 
       final kind = _detectKind(File(exeList.first).parent);
-      final target = Directory('${root.path}$sep${kind.dirName}');
-      try {
-        if (target.existsSync()) target.deleteSync(recursive: true);
-      } catch (e) {
-        cleanup();
-        return LlamaEngineImportResult(
-          success: false,
-          message: '替换旧引擎包失败（可能正在运行，请先停止翻译）：$e',
-        );
+      // 决定落地目录：替换则复用旧包目录（先整体删掉旧包），否则按类型分配
+      // 新目录（如 cuda / cuda-2），不覆盖已有引擎包。
+      final Directory target;
+      if (duplicateAction == EngineDuplicateAction.replace &&
+          existingSameKind != null) {
+        target = Directory(existingSameKind.dirPath);
+        try {
+          if (target.existsSync()) target.deleteSync(recursive: true);
+        } catch (e) {
+          cleanup();
+          return LlamaEngineImportResult(
+            success: false,
+            message: '替换旧引擎包失败（可能正在运行，请先停止翻译）：$e',
+          );
+        }
+      } else {
+        target = _allocateTargetDir(root, kind);
       }
 
       try {

@@ -77,8 +77,8 @@ const List<EngineCatalogEntry> engineCatalog = [
     fileName: 'whisper-bin-win-cuda-12.4.0-x64.zip',
     sizeLabel: '701.5 MB',
     summary:
-        'Windows 64 位 · NVIDIA 显卡（CUDA 12.4）。'
-        'N 卡 + 较新驱动选这个，GPU 加速效果最好（如 RTX 40 系）。',
+        'Windows 64 位 · NVIDIA 显卡（CUDA 12.4）。nvidia-smi 右上角「CUDA Version」显示 12.4 及以上'
+        '（如 12.8、13.5）就选这个，GPU 加速效果最好（如 RTX 40 系）。',
     recommended: true,
   ),
   EngineCatalogEntry(
@@ -86,8 +86,8 @@ const List<EngineCatalogEntry> engineCatalog = [
     fileName: 'whisper-bin-win-cuda-11.8.0-x64.zip',
     sizeLabel: '730.7 MB',
     summary:
-        'Windows 64 位 · NVIDIA 显卡（CUDA 11.8）。'
-        '显卡驱动较旧（或系统较老）时选这个。',
+        'Windows 64 位 · NVIDIA 显卡（CUDA 11.8）。nvidia-smi「CUDA Version」只有 11.x、'
+        '或驱动较旧时选这个；低于 11.8 请先更新 NVIDIA 驱动。',
   ),
   EngineCatalogEntry(
     group: EngineGroup.winArm64,
@@ -217,7 +217,9 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
                   message:
                       '请到 whisper.cpp 官方 GitHub Tags 页面，'
                       '进入对应版本（如 b5907，对应 v1.9.6）并下载与下表同名的 zip 压缩包，'
-                      '再用设置页的「导入引擎」导入。',
+                      '再用设置页的「导入引擎」导入。'
+                      'N 卡选 CUDA 版本：运行 nvidia-smi 看右上角「CUDA Version」，'
+                      '显示 12.4 及以上选 CUDA 12.4 包，只有 11.x 或驱动较旧选 CUDA 11.8 包。',
                   links: kWhisperEngineSourceLinks,
                 ),
                 _columnHeader(scheme),
@@ -425,7 +427,8 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
       child: Text(
         '提示：引擎包与模型是两回事——模型决定"准不准"，引擎包只决定"快不快"。'
         '不装引擎包也能正常识别（$kBundledAsrEngineLabel）。'
-        '导入 CUDA 引擎包请确认显卡驱动较新，识别报错时可在设置页打开「强制使用 CPU 识别」排查。',
+        '选 CUDA 包看 nvidia-smi 右上角「CUDA Version」：12.4 及以上选 CUDA 12.4，只有 11.x 选 CUDA 11.8；'
+        '识别报错时可在设置页打开「强制使用 CPU 识别」排查。',
         style: TextStyle(
           fontSize: 12,
           height: 1.5,

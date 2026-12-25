@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
+import '../subtitle/engine_pack.dart';
 import '../subtitle/translation/llama_engine_pack.dart';
 import '../subtitle/translation/llama_server_session.dart';
 import '../subtitle/translation/llama_engine_catalog_sheet.dart';
@@ -863,13 +864,54 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     if (path == null || !mounted) return;
 
     await LlamaServerSession.shutdownAny();
-    final result = await LlamaEnginePackManager.instance.importFromZip(path);
+    final result = await LlamaEnginePackManager.instance.importFromZip(
+      path,
+      onDuplicateKind: _askDuplicateLlamaEngine,
+    );
     if (!mounted) return;
     await _refreshLocalAssets();
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(buildSnackBar(context, content: Text(result.message)));
+  }
+
+  /// 同类型翻译引擎包已存在时的询问：替换 / 保留两个 / 取消（与识别引擎一致）。
+  Future<EngineDuplicateAction> _askDuplicateLlamaEngine(
+    LlamaEngineKind kind,
+    LlamaEnginePack existing,
+  ) async {
+    final choice = await showDialog<EngineDuplicateAction>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('已存在同类型引擎包'),
+        content: Text(
+          '引擎目录中已经有 ${kind.label} 翻译引擎包（${existing.dirName}）。\n\n'
+          '· 替换：删除旧的，改用这次导入的包（推荐）\n'
+          '· 保留两个：新包放到 ${existing.dirName}-2，'
+          '会多占一份空间，翻译时默认使用最近导入的那个',
+          style: const TextStyle(fontSize: 13, height: 1.6),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(EngineDuplicateAction.cancel),
+            child: const Text('取消'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(EngineDuplicateAction.keepBoth),
+            child: const Text('保留两个'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.of(ctx).pop(EngineDuplicateAction.replace),
+            child: const Text('替换'),
+          ),
+        ],
+      ),
+    );
+    return choice ?? EngineDuplicateAction.cancel;
   }
 
   Widget _buildOnlineModeSection(ColorScheme scheme, String provider) {

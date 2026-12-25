@@ -86,7 +86,8 @@ const List<LlamaEngineCatalogEntry> llamaEngineCatalog = [
     fileName: 'llama-b13710-bin-win-cuda-12.4-x64.zip',
     sizeLabel: '374.2 MB',
     summary:
-        'Windows 64 位 · NVIDIA 显卡（CUDA 12.4）。较新驱动选这个；'
+        'Windows 64 位 · NVIDIA 显卡（CUDA 12.4）。N 卡通用档：nvidia-smi 右上角「CUDA Version」显示 12.x、'
+        '不确定驱动版本或 GTX 10 系及更早的老卡都选这个；'
         '需同时下载同版本的 cudart 运行库并解压到同一目录。',
     recommended: true,
   ),
@@ -95,7 +96,8 @@ const List<LlamaEngineCatalogEntry> llamaEngineCatalog = [
     fileName: 'llama-b13710-bin-win-cuda-13.5-x64.zip',
     sizeLabel: '219.2 MB',
     summary:
-        'Windows 64 位 · NVIDIA 显卡（CUDA 13.5）。需要较新的显卡驱动；'
+        'Windows 64 位 · NVIDIA 显卡（CUDA 13.5）。仅当 nvidia-smi 显示「CUDA Version」13.x 且显卡为 '
+        'GTX 16 / RTX 20 系及以后时选（比 12.4 包小约 155MB）；GTX 10 系等 Pascal 老卡不支持。'
         '需同时下载同版本的 cudart 运行库并解压到同一目录。',
   ),
   // ---------------- Windows ARM64 ----------------
@@ -257,7 +259,10 @@ class _LlamaEngineCatalogSheetState extends State<LlamaEngineCatalogSheet> {
                   message:
                       '请到 llama.cpp 官方 GitHub Release（b13710）或 Tags 页面，'
                       '下载与下表同名的 zip 压缩包，再用设置页的「导入引擎」导入。'
-                      'CUDA 包还需同时下载对应的 cudart 运行库，解压到同一文件夹后一起使用。',
+                      'CUDA 包还需同时下载对应的 cudart 运行库，解压到同一文件夹后一起使用。'
+                      'CUDA 版本按显卡驱动选：运行 nvidia-smi 看右上角「CUDA Version」——'
+                      '显示 13.x 且为 GTX 16 / RTX 20 系及以后可选 CUDA 13.5，显示 12.x 或老卡（GTX 10 系及更早）选 CUDA 12.4；'
+                      '不确定就用 Vulkan 包。',
                   links: kLlamaCppEngineSourceLinks,
                 ),
                 _columnHeader(scheme),
@@ -490,7 +495,9 @@ class _LlamaEngineCatalogSheetState extends State<LlamaEngineCatalogSheet> {
                   '导入 GGUF 模型即可使用。'
             : '提示：引擎包与模型是两回事——模型决定翻译质量，引擎包只决定推理速度。'
                   '不导入引擎包也能用内置 CPU 引擎（$kBundledLlamaEngineVersion）；'
-                  'GPU 引擎包驱动异常时可在设置页勾选「强制使用 CPU 推理」。',
+                  'GPU 引擎包驱动异常时可在设置页勾选「强制使用 CPU 推理」。'
+                  '选 CUDA 包看 nvidia-smi 右上角「CUDA Version」：13.x 且显卡为 GTX 16 / RTX 20 系及以后可选 13.5，'
+                  '12.x、不确定或 GTX 10 系老卡选 12.4；N 卡用户嫌麻烦可直接用 Vulkan 包。',
         style: TextStyle(
           fontSize: 12,
           height: 1.5,
