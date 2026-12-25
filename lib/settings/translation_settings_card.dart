@@ -8,8 +8,10 @@ import 'package:flutter/material.dart';
 
 import '../subtitle/translation/llama_engine_pack.dart';
 import '../subtitle/translation/llama_server_session.dart';
+import '../subtitle/translation/llama_engine_catalog_sheet.dart';
 import '../subtitle/translation/local_translation_engine.dart';
 import '../subtitle/translation/translation_engine.dart';
+import '../subtitle/translation/translation_model_catalog_sheet.dart';
 import '../subtitle/translation/translation_model_manager.dart';
 import '../subtitle/translation/translation_service.dart';
 import '../utils/app_snack_bar.dart';
@@ -39,8 +41,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
 
   bool _testingConnection = false;
 
-  bool _importingModel = false;
-  bool _importingEngine = false;
   List<TranslationModelInfo> _localModels = const [];
   List<LlamaEnginePack> _enginePacks = const [];
 
@@ -449,96 +449,70 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
       disabledLabel = '';
     }
 
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.4)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.memory_rounded, size: 18, color: scheme.primary),
-              const SizedBox(width: 8),
-              Text(
-                '本地离线翻译（Hy-MT3 GGUF）',
-                style: TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: scheme.onSurface,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(Icons.memory_rounded, size: 18, color: scheme.primary),
+            const SizedBox(width: 8),
+            _cardSectionTitle('本地离线翻译（Hy-MT3 GGUF）'),
+          ],
+        ),
+        const SizedBox(height: 12),
 
-          // 本地运行方式二选一，与在线 API 的「百度 / Azure」同级
-          Text(
-            '本地运行方式',
-            style: TextStyle(
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
+        // 本地运行方式二选一，与在线 API 的「百度 / Azure」同级
+        _cardSectionTitle('本地运行方式'),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            ChoiceChip(
+              label: const Text('导入模型自动运行'),
+              selected: !isEndpoint,
+              onSelected: (sel) async {
+                if (sel) await setAiLocalSubMode('auto');
+              },
             ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              ChoiceChip(
-                label: const Text('导入模型自动运行'),
-                selected: !isEndpoint,
-                onSelected: (sel) async {
-                  if (sel) await setAiLocalSubMode('auto');
-                },
-              ),
-              ChoiceChip(
-                label: const Text('连接已有服务'),
-                selected: isEndpoint,
-                onSelected: (sel) async {
-                  if (sel) await setAiLocalSubMode('endpoint');
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.25),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.5),
-              ),
+            ChoiceChip(
+              label: const Text('连接已有服务'),
+              selected: isEndpoint,
+              onSelected: (sel) async {
+                if (sel) await setAiLocalSubMode('endpoint');
+              },
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (isEndpoint) ...[
-                  _buildLocalEndpointForm(scheme),
-                ] else ...[
-                  _buildLocalAutoForm(
-                    scheme,
-                    isDesktop: isDesktop,
-                    hasModel: hasModel,
-                    hasEngine: hasEngine,
-                    selectedModel: selectedModel,
-                  ),
-                ],
-                const SizedBox(height: 14),
-                _buildTestButton(
-                  enabled: ready,
-                  isInUse: _checkIfInUse(),
-                  disabledLabel: disabledLabel,
-                ),
-              ],
-            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (isEndpoint) ...[
+          _buildLocalEndpointForm(scheme),
+        ] else ...[
+          _buildLocalAutoForm(
+            scheme,
+            isDesktop: isDesktop,
+            selectedModel: selectedModel,
           ),
         ],
+        const SizedBox(height: 14),
+        _buildTestButton(
+          enabled: ready,
+          isInUse: _checkIfInUse(),
+          disabledLabel: disabledLabel,
+        ),
+      ],
+    );
+  }
+
+  /// 卡片内小节标题：与识别设置的「离线语音模型管理」保持同一套样式。
+  Widget _cardSectionTitle(String title) {
+    final scheme = Theme.of(context).colorScheme;
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 13,
+        fontWeight: FontWeight.w600,
+        color: scheme.primary,
       ),
     );
   }
@@ -546,59 +520,29 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
   Widget _buildLocalAutoForm(
     ColorScheme scheme, {
     required bool isDesktop,
-    required bool hasModel,
-    required bool hasEngine,
     required String selectedModel,
   }) {
+    final selected = _localModels.any((m) => m.fileName == selectedModel)
+        ? selectedModel
+        : null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // 1. 引擎：两端均内置 CPU 引擎；Windows 还可导入 CUDA / Vulkan 引擎包加速
         if (isDesktop) ...[
-          Text(
-            '本地运行引擎（llama.cpp）',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
+          _cardSectionTitle('翻译引擎'),
           const SizedBox(height: 6),
           Text(
             _enginePacks.isEmpty
-                ? '未找到引擎包'
+                ? '未找到可用的翻译引擎'
                 : '当前使用：${_activeEngine?.displayName ?? _enginePacks.first.displayName}',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.45,
-              color: scheme.onSurfaceVariant,
-            ),
+            style: TextStyle(fontSize: 13, color: scheme.onSurface),
           ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _importingEngine ? null : _importLlamaEngine,
-                icon: _importingEngine
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.archive_outlined, size: 16),
-                label: Text(_importingEngine ? '解压中…' : '导入引擎包'),
-              ),
-              TextButton.icon(
-                onPressed: () => NativeFileHelper.openDirectory(
-                  LlamaEnginePackManager.instance.engineRootDir(),
-                ),
-                icon: const Icon(Icons.folder_open_outlined, size: 16),
-                label: const Text('引擎目录'),
-              ),
-            ],
-          ),
+          _actionRow([
+            (label: '浏览全部引擎', onPressed: _browseLlamaEngines),
+            (label: '导入引擎', onPressed: _importLlamaEngine),
+            (label: '引擎目录', onPressed: _openLlamaEngineDirectory),
+          ]),
           if (_enginePacks.any((p) => p.supportsGpu))
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
@@ -607,10 +551,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                 Icons.developer_board_off_rounded,
                 color: scheme.primary,
               ),
-              title: const Text(
-                '强制使用 CPU 推理',
-                style: TextStyle(fontSize: 12.5),
-              ),
+              title: const Text('强制使用 CPU 推理'),
               value: aiLocalForceCpu.value,
               onChanged: (val) {
                 setAiLocalForceCpu(val);
@@ -621,16 +562,16 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(
-                hasEngine
+                _enginePacks.isNotEmpty
                     ? Icons.smartphone_rounded
                     : Icons.warning_amber_rounded,
                 size: 16,
-                color: hasEngine ? scheme.primary : scheme.error,
+                color: _enginePacks.isNotEmpty ? scheme.primary : scheme.error,
               ),
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                  hasEngine
+                  _enginePacks.isNotEmpty
                       ? '当前使用：内置 ARM64 翻译引擎（$kBundledLlamaEngineVersion）'
                       : '当前设备不支持内置翻译引擎（仅 64 位 ARM、Android 9 及以上）；'
                             '请切换为「连接已有服务」。',
@@ -652,94 +593,173 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
               color: scheme.onSurfaceVariant,
             ),
           ),
-        const SizedBox(height: 12),
+        if (isDesktop) const Divider(height: 24) else const SizedBox(height: 12),
 
-        // 2. 模型选择
-        Text(
-          '翻译模型（GGUF）',
-          style: TextStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w600,
-            color: scheme.onSurface,
-          ),
-        ),
-        const SizedBox(height: 6),
-        if (_localModels.isEmpty)
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: Text(
-              '尚未导入 GGUF 模型',
-              style: TextStyle(fontSize: 12.5, color: scheme.onSurfaceVariant),
-            ),
-          )
-        else
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
-              borderRadius: BorderRadius.circular(6),
-              border: Border.all(
-                color: scheme.outlineVariant.withValues(alpha: 0.6),
-              ),
-            ),
-            child: DropdownButtonHideUnderline(
-              child: DropdownButton<String>(
-                isExpanded: true,
-                value: hasModel ? selectedModel : _localModels.first.fileName,
-                focusColor: Colors.transparent,
-                items: _localModels.map((m) {
-                  return DropdownMenuItem<String>(
-                    value: m.fileName,
-                    child: Text(
-                      '${m.displayName} · ${m.sizeLabel}',
-                      style: const TextStyle(fontSize: 12.5),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  if (val != null) {
-                    setAiLocalModelFile(val);
-                  }
-                },
-              ),
-            ),
-          ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
+        // 2. 模型选择与已导入列表（与识别模型管理同结构）
+        Row(
           children: [
-            OutlinedButton.icon(
-              onPressed: _importingModel ? null : _importLocalModel,
-              icon: _importingModel
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.file_upload_outlined, size: 16),
-              label: Text(_importingModel ? '导入中…' : '导入 GGUF 模型'),
-            ),
-            TextButton.icon(
-              onPressed: () => NativeFileHelper.openDirectory(
-                Directory(
-                  '${NativeFileHelper.appDataDir().path}'
-                  '${Platform.pathSeparator}models'
-                  '${Platform.pathSeparator}translation',
-                ),
+            _cardSectionTitle('离线翻译模型管理'),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '已检测到 ${_localModels.length} 个模型就绪',
+                textAlign: TextAlign.end,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
               ),
-              icon: const Icon(Icons.folder_open_outlined, size: 16),
-              label: const Text('模型目录'),
             ),
           ],
         ),
+        const SizedBox(height: 4),
+        if (_localModels.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text(
+              '尚未导入任何模型',
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
+          )
+        else
+          for (final m in _localModels)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(
+                m.fileName == selected
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.radio_button_unchecked_rounded,
+                color: m.fileName == selected
+                    ? Colors.green
+                    : scheme.onSurfaceVariant,
+              ),
+              title: Text(
+                m.fileName,
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontFamily: 'Consolas',
+                  fontFamilyFallback: ['Menlo', 'monospace'],
+                  fontWeight: FontWeight.w500,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(
+                m.sizeLabel,
+                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                tooltip: '删除模型',
+                onPressed: () => _deleteLocalModel(m),
+              ),
+              onTap: () => setAiLocalModelFile(m.fileName),
+            ),
+        _actionRow([
+          (label: '浏览全部模型', onPressed: _browseTranslationModels),
+          (label: '导入模型', onPressed: _importLocalModel),
+          if (isDesktop)
+            (label: '模型目录', onPressed: _openTranslationModelDirectory),
+        ]),
       ],
+    );
+  }
+
+  Widget _actionRow(
+    List<({String label, VoidCallback onPressed})> actions,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 8, bottom: 4),
+      child: SizedBox(
+        width: double.infinity,
+        child: Wrap(
+          alignment: WrapAlignment.end,
+          spacing: 2,
+          runSpacing: 2,
+          children: [
+            for (final action in actions)
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                onPressed: action.onPressed,
+                child: Text(
+                  action.label,
+                  style: const TextStyle(fontSize: 14),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _browseTranslationModels() async {
+    final result = await TranslationModelCatalogSheet.show(
+      context,
+      selectedFileName: aiLocalModelFile.value,
+    );
+    await _refreshLocalAssets();
+    if (!mounted) return;
+    if (result != null) {
+      await setAiLocalModelFile(result.fileName);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _browseLlamaEngines() async {
+    await LlamaEngineCatalogSheet.show(context);
+    await _refreshLocalAssets();
+  }
+
+  Future<void> _deleteLocalModel(TranslationModelInfo model) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('删除模型'),
+        content: Text(
+          '确定要删除 ${model.fileName} 吗？\n'
+          '删除的是已导入到模型目录的文件，需要时可重新导入。',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('删除'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await LlamaServerSession.shutdownAny();
+    await TranslationModelManager.instance.deleteModel(model.fileName);
+    if (!mounted) return;
+    await _refreshLocalAssets();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        buildSnackBar(context, content: Text('已删除 ${model.fileName}')),
+      );
+  }
+
+  Future<void> _openLlamaEngineDirectory() async {
+    await NativeFileHelper.openDirectory(
+      LlamaEnginePackManager.instance.engineRootDir(),
+    );
+  }
+
+  Future<void> _openTranslationModelDirectory() async {
+    await NativeFileHelper.openDirectory(
+      Directory(
+        '${NativeFileHelper.appDataDir().path}'
+        '${Platform.pathSeparator}models'
+        '${Platform.pathSeparator}translation',
+      ),
     );
   }
 
@@ -828,14 +848,12 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     final path = picked?.path;
     if (path == null || !mounted) return;
 
-    setState(() => _importingModel = true);
     // 切换模型后需要重启自动拉起的 llama-server
     await LlamaServerSession.shutdownAny();
     final result = await TranslationModelManager.instance.importModelFile(path);
     if (!mounted) return;
     await _refreshLocalAssets();
     if (!mounted) return;
-    setState(() => _importingModel = false);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(buildSnackBar(context, content: Text(result.message)));
@@ -850,13 +868,11 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     final path = picked?.path;
     if (path == null || !mounted) return;
 
-    setState(() => _importingEngine = true);
     await LlamaServerSession.shutdownAny();
     final result = await LlamaEnginePackManager.instance.importFromZip(path);
     if (!mounted) return;
     await _refreshLocalAssets();
     if (!mounted) return;
-    setState(() => _importingEngine = false);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(buildSnackBar(context, content: Text(result.message)));

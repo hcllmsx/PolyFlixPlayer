@@ -432,11 +432,12 @@ const List<_HelpSection> _sections = [
             '均已内置 CPU 翻译引擎（$kBundledLlamaEngineVersion），只需导入 GGUF 模型。'
             '应用按需自动启动 llama-server 并加载模型，闲置 3 分钟自动关闭。',
         points: [
-          '模型获取：ModelScope 搜索 Tencent-Hunyuan/Hy-MT3-1.8B-GGUF（推荐 Q4_K_M 约 1.2GB，更轻快；'
-              'Q8_0 近无损约 1.8GB，8GB 及以上内存机型更稳），下载后用「导入 GGUF 模型」导入。',
+          '模型获取：设置页「浏览全部模型」列有 Hy-MT3-1.8B / 7B / 30B-A3B 的官方 GGUF 档位与 ModelScope 来源'
+              '（手机端只列 1.8B）。1.8B 推荐 Q4_K_M 约 1.2GB 更轻快，Q8_0 近无损约 1.8GB、'
+              '8GB 及以上内存机型更稳；下载后用「导入模型」导入。',
           'Windows 端已内置纯 CPU 引擎，导入 GGUF 模型即可使用；内置引擎包含多档 CPU 后端，常见 x64 电脑会自动择优。'
               '如需显卡加速，可到 llama.cpp 官方 GitHub Tags（b 开头的滚动标签，如 b13710）中下载 '
-              'llama-bXXXXX-bin-win-vulkan-x64.zip（约 30MB）或 CUDA 版本，再用「导入引擎包」导入；'
+              'llama-bXXXXX-bin-win-vulkan-x64.zip（约 30MB）或 CUDA 版本，再用「导入引擎」导入；'
               'v1.x 正式版标签只含源码与 nightly-tag.txt，没有二进制包。',
           '导入的 GPU 引擎包驱动异常时，可勾选「强制使用 CPU 推理」（加 -ngl 0 回退内置 CPU 引擎），无需删除引擎包。',
           'Android 端无需导入引擎包（引擎随应用提供，仅 64 位 ARM 设备支持）；32 位 ARM、x86 模拟器或 Android 8 及以下系统请改用「连接已有服务」。',

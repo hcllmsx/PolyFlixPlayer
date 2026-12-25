@@ -55,8 +55,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // 「导入模型自动运行」分支：只出现模型与引擎包配置
-    expect(find.text('导入 GGUF 模型'), findsOneWidget);
-    expect(find.text('导入引擎包'), findsOneWidget);
+    expect(find.text('导入模型'), findsOneWidget);
+    expect(find.text('导入引擎'), findsOneWidget);
     expect(find.text('本地服务地址'), findsNothing);
     expect(find.text('请先导入 GGUF 模型'), findsOneWidget);
 
@@ -64,8 +64,8 @@ void main() {
     aiLocalSubMode.value = 'endpoint';
     await tester.pumpAndSettle();
 
-    expect(find.text('导入 GGUF 模型'), findsNothing);
-    expect(find.text('导入引擎包'), findsNothing);
+    expect(find.text('导入模型'), findsNothing);
+    expect(find.text('导入引擎'), findsNothing);
     expect(find.text('本地服务地址'), findsOneWidget);
     expect(find.text('请先填写服务地址'), findsOneWidget);
 

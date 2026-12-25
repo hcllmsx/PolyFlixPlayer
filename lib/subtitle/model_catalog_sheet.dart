@@ -124,6 +124,14 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
 
   Widget _buildCatalog(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // 平台过滤：手机端只列手机适用的 tiny / base / small；Windows 列全部型号。
+    final multiModels = multilingualModels
+        .where((m) => !isMobilePlatform || m.mobileFriendly)
+        .toList();
+    final enModels = englishOnlyModels
+        .where((m) => !isMobilePlatform || m.mobileFriendly)
+        .toList();
+    final totalVisible = multiModels.length + enModels.length;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -154,7 +162,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
                       Text(
                         _loading
                             ? '正在检查已导入的模型…'
-                            : '已导入 ${_imported.length} / ${availableModels.length} 个模型',
+                            : '已导入 ${_imported.length} / $totalVisible 个模型',
                         style: TextStyle(
                           fontSize: 12,
                           color: scheme.onSurfaceVariant,
@@ -189,12 +197,10 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
                 _modelChoiceGuide(scheme),
                 _groupHeader(scheme, '多语言模型（支持 99 种语言自动侦测）'),
                 _columnHeader(scheme),
-                for (final m in multilingualModels) _row(m),
+                for (final m in multiModels) _row(m),
                 _groupHeader(scheme, '英语专用模型（.en：只识别英语，同档位更快更准）'),
                 _columnHeader(scheme),
-                for (final m in englishOnlyModels) _row(m),
-                _groupHeader(scheme, '无需下载的文件'),
-                _notNeededNote(scheme),
+                for (final m in enModels) _row(m),
               ],
             ),
           ),
@@ -418,37 +424,6 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
     );
   }
 
-  /// 说明那些"看着像模型、其实用不到"的文件，避免用户白下几个 GB。
-  Widget _notNeededNote(ColorScheme scheme) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SelectableText(
-            'ggml-*-encoder.mlmodelc.zip',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontFamily: 'Consolas',
-              fontFamilyFallback: const ['Menlo', 'monospace'],
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 3),
-          Text(
-            'Apple 平台（macOS / iOS）的 Core ML 编码器加速包，Windows 与 Android '
-            '都用不到，请勿下载。',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.45,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _modelChoiceGuide(ColorScheme scheme) {
     return Container(
       margin: const EdgeInsets.fromLTRB(20, 8, 20, 6),
@@ -483,18 +458,21 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
             ],
           ),
           const SizedBox(height: 8),
-          _choiceItem(
-            scheme,
-            platform: 'Windows 版',
-            content: '推荐 Large v3 Turbo 或 Medium，配置较低选 Small；识别精度最高。',
-          ),
-          const SizedBox(height: 6),
-          _choiceItem(
-            scheme,
-            platform: 'Android 版',
-            content: '推荐 Base，极速选 Tiny；手机算力有限，不推荐更高级别模型。',
-          ),
-          const SizedBox(height: 6),
+          if (isDesktopPlatform) ...[
+            _choiceItem(
+              scheme,
+              platform: 'Windows 版',
+              content: '推荐 Large v3 Turbo 或 Medium，配置较低选 Small；识别精度最高。',
+            ),
+            const SizedBox(height: 6),
+          ] else ...[
+            _choiceItem(
+              scheme,
+              platform: 'Android 版',
+              content: '推荐 Base，极速选 Tiny；手机端仅列出 tiny / base / small 档位。',
+            ),
+            const SizedBox(height: 6),
+          ],
           _choiceItem(
             scheme,
             platform: '通用说明',
@@ -670,7 +648,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            '请到「设置 → AI 语音字幕 → 浏览全部模型」查看型号对照表，'
+            '请到「设置 → AI 字幕 · 识别 → 浏览全部模型」查看型号对照表，'
             '按文件名从 whisper.cpp 官方模型仓库（Hugging Face）下载后用同页的「导入模型」导入。',
             style: TextStyle(
               fontSize: 12,
@@ -687,8 +665,8 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
       child: Text(
-        '需要查看全部 ${availableModels.length} 个型号的说明，或想换用别的模型？'
-        '请到「设置 → AI 语音字幕 → 浏览全部模型」。',
+        '需要查看可用型号的说明，或想换用别的模型？'
+        '请到「设置 → AI 字幕 · 识别 → 浏览全部模型」。',
         style: TextStyle(
           fontSize: 11.5,
           height: 1.5,

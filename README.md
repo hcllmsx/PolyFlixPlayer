@@ -30,7 +30,7 @@
 
 ### AI 语音识别与翻译
 
-- **识别引擎**：开箱即用内置 CPU 推理；Windows 端可在设置页点「导入引擎」导入 whisper.cpp 官方预编译包（如 CUDA 12.4 / 11.8）启用 GPU 加速，识别速度可提升数倍。
+- **识别引擎**：开箱即用内置 CPU 推理；Windows 端可在设置页点「浏览全部引擎」查看并按对照表下载 whisper.cpp 官方预编译包（如 CUDA 12.4 / 11.8），再用「导入引擎」导入以启用 GPU 加速，识别速度可提升数倍。设置页的「浏览全部模型 / 浏览全部引擎」面板会按当前平台过滤，只显示本平台用得到的内容。
 - **模型导入**：安装包不捆绑模型权重。在「设置」或「AI 字幕面板」下载对应的 `ggml-*.bin` 模型文件后，通过「导入模型」载入即可。推荐：
   - 追求速度与轻量：`ggml-tiny-q5_1.bin` 或 `ggml-base.bin`；
   - 日常通用：`ggml-small.bin`；
@@ -38,7 +38,7 @@
 - **字幕翻译**：在「设置」→「AI 翻译设置」中按需选择：
   - **在线 API**：填入百度翻译（APP ID 与密钥）或 Azure 翻译（密钥与区域）凭据；
   - **本地模型（离线）**：在「设置」→「AI 翻译设置」选择「本地模型」后，再二选一：
-    - **导入模型自动运行**（Windows 桌面端 / Android）：下载 `Hy-MT3-1.8B-GGUF`（ModelScope：`Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`，推荐 Q8_0 或 Q4_K_M）并「导入 GGUF 模型」。**Windows 桌面端**与 **Android 端**（64 位 ARM、Android 9 及以上）均已内置 llama.cpp CPU 翻译引擎（`llama-b13710`），导入 GGUF 模型即可使用；Windows 端如需显卡加速，可另行导入 llama.cpp 官方预编译引擎包（GitHub Tags 页，`b` 开头的滚动标签如 `b13710`，下载 `llama-bXXXXX-bin-win-vulkan-x64.zip` 约 30MB 或 CUDA 版本；`v1.x` 正式版只含源码与 `nightly-tag.txt`，没有二进制包），再在设置页用「导入引擎包」导入。应用按需自动启动 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭；
+    - **导入模型自动运行**（Windows 桌面端 / Android）：在设置页「浏览全部模型」查看官方 Hy-MT3 GGUF 对照表（ModelScope：`Tencent-Hunyuan/Hy-MT3-1.8B-GGUF` 等；手机端仅列 1.8B，Windows 还列出 7B / 30B-A3B）后下载并用「导入模型」导入，1.8B 推荐 Q4_K_M 或 Q8_0。**Windows 桌面端**与 **Android 端**（64 位 ARM、Android 9 及以上）均已内置 llama.cpp CPU 翻译引擎（`llama-b13710`），导入 GGUF 模型即可使用；Windows 端如需显卡加速，可在设置页「浏览全部引擎」对照 llama.cpp 官方 `b13710` 引擎包清单后下载（如 `llama-b13710-bin-win-vulkan-x64.zip` 约 30MB，或 CUDA 版本及其 cudart 运行库），再用「导入引擎」导入；`v1.x` 正式版标签只含源码与 `nightly-tag.txt`，没有二进制包。应用按需自动启动 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭；
     - **连接已有服务**（桌面 / Android）：自行启动已加载翻译模型的 OpenAI 兼容服务（如 `llama-server --jinja`），在「本地服务地址」填 `http://127.0.0.1:8080/v1` 即可，软件内无需导入模型或引擎包；Android 端填电脑局域网 IP（服务端需 `--host 0.0.0.0` 并放行防火墙）。
 
 ### Windows 端

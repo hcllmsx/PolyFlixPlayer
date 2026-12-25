@@ -20,8 +20,7 @@ import 'engine_pack.dart';
 enum EngineGroup {
   winX64('Windows 64 位（x64，绝大多数用户）'),
   winArm64('Windows on ARM64（骁龙 X 等）'),
-  winX86('Windows 32 位（很老的机器）'),
-  other('其它平台（本播放器用不到，请勿下载）');
+  winX86('Windows 32 位（很老的机器）');
 
   const EngineGroup(this.title);
 
@@ -36,7 +35,6 @@ class EngineCatalogEntry {
     required this.summary,
     required this.group,
     this.recommended = false,
-    this.unsupported = false,
   });
 
   /// whisper.cpp 官方发布包的原始文件名。
@@ -53,8 +51,6 @@ class EngineCatalogEntry {
   /// 是否推荐（界面上加一个「推荐」标记）。
   final bool recommended;
 
-  /// 本播放器用不到的包（其它平台），弱化显示。
-  final bool unsupported;
 }
 
 /// 引擎包清单（对应 whisper.cpp 官方 b5907 版本的发布产物）。
@@ -126,27 +122,6 @@ const List<EngineCatalogEntry> engineCatalog = [
     fileName: 'whisper-blas-bin-Win32.zip',
     sizeLabel: '12.2 MB',
     summary: 'Windows 32 位 · CPU + OpenBLAS。32 位系统下的加速版。',
-  ),
-  EngineCatalogEntry(
-    group: EngineGroup.other,
-    fileName: 'whisper-bin-ubuntu-x64.tar.gz',
-    sizeLabel: '9.9 MB',
-    summary: 'Linux x64 · 纯 CPU。本播放器不支持 Linux。',
-    unsupported: true,
-  ),
-  EngineCatalogEntry(
-    group: EngineGroup.other,
-    fileName: 'whisper-bin-ubuntu-arm64.tar.gz',
-    sizeLabel: '4.4 MB',
-    summary: 'Linux ARM64 · 纯 CPU。本播放器不支持 Linux。',
-    unsupported: true,
-  ),
-  EngineCatalogEntry(
-    group: EngineGroup.other,
-    fileName: 'whisper-b5907-xcframework.zip',
-    sizeLabel: '64.1 MB',
-    summary: 'Apple（iOS / macOS）XCFramework。本播放器不支持 Apple 平台。',
-    unsupported: true,
   ),
 ];
 
@@ -355,8 +330,6 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
   }
 
   Widget _row(ColorScheme scheme, EngineCatalogEntry entry) {
-    final faded = entry.unsupported;
-    final alpha = faded ? .55 : 1.0;
     // 桌面端悬停才显示复制按钮；触屏没有 hover，直接常显
     final hovered = _hoveredFileName == entry.fileName || !isDesktopPlatform;
 
@@ -386,7 +359,7 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
                             fontWeight: entry.recommended
                                 ? FontWeight.w700
                                 : FontWeight.w500,
-                            color: scheme.onSurface.withValues(alpha: alpha),
+                            color: scheme.onSurface,
                           ),
                         ),
                       ),
@@ -426,7 +399,7 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.45,
-                      color: scheme.onSurfaceVariant.withValues(alpha: alpha),
+                      color: scheme.onSurfaceVariant,
                     ),
                   ),
                 ],
@@ -437,7 +410,7 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
               entry.sizeLabel,
               style: TextStyle(
                 fontSize: 12,
-                color: scheme.onSurfaceVariant.withValues(alpha: alpha),
+                color: scheme.onSurfaceVariant,
               ),
             ),
           ],

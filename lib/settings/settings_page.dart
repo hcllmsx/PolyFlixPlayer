@@ -345,7 +345,7 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
         ),
         const SizedBox(height: 18),
-        const _SectionTitle(title: 'AI 语音字幕 · 识别与翻译'),
+        const _SectionTitle(title: 'AI 字幕 · 识别'),
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(
@@ -460,11 +460,14 @@ class _SettingsPageState extends State<SettingsPage> {
                   );
                 },
               ),
-              // AI 字幕翻译设置模块
-              const Divider(height: 1),
-              const TranslationSettingsCard(),
             ],
           ),
+        ),
+        const SizedBox(height: 18),
+        const _SectionTitle(title: 'AI 字幕 · 翻译'),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: const TranslationSettingsCard(),
         ),
         const SizedBox(height: 18),
         const _SectionTitle(title: '存储与空间'),

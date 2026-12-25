@@ -894,7 +894,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
     final errorMsg = check.errorMessage ?? '未配置翻译服务凭据';
     final isLocalMode = aiTranslationMode.value == 'local';
     final fixHint = isLocalMode
-        ? '请前往「设置 → 翻译服务 → 本地模型」导入 GGUF 模型或填写本地服务地址后重试。'
+        ? '请前往「设置 → AI 字幕 · 翻译」导入 GGUF 模型或填写本地服务地址后重试。'
         : '请前往「设置」页面填写对应翻译 API 的 Key 或密钥后即可使用。';
     showDialog<void>(
       context: context,

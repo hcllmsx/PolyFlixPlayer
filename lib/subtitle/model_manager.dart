@@ -27,6 +27,7 @@ class WhisperModelInfo {
     this.isEnglishOnly = false,
     this.isQuantized = false,
     this.legacy = false,
+    this.mobileFriendly = false,
   });
 
   final String id;
@@ -58,6 +59,9 @@ class WhisperModelInfo {
 
   /// 旧版本（large-v1）：仅作兼容，不推荐新用户使用。
   final bool legacy;
+
+  /// 是否适合手机端（Android）：仅 tiny / base / small 档位在手机算力下实用。
+  final bool mobileFriendly;
 
   /// 体积展示文案，如 "466 MB" / "1.5 GB"。
   String get sizeLabel {
@@ -114,6 +118,7 @@ WhisperModelInfo _model(
     isEnglishOnly: englishOnly,
     isQuantized: quant != null,
     legacy: legacy,
+    mobileFriendly: const {'tiny', 'base', 'small'}.contains(family),
   );
 }
 
@@ -205,6 +210,10 @@ List<WhisperModelInfo> get multilingualModels =>
 /// 英语专用模型（按体积升序）。
 List<WhisperModelInfo> get englishOnlyModels =>
     availableModels.where((m) => m.isEnglishOnly).toList();
+
+/// 手机端（Android）可用的模型：只保留 tiny / base / small 档位（含量化与 .en）。
+List<WhisperModelInfo> get mobileFriendlyModels =>
+    availableModels.where((m) => m.mobileFriendly).toList();
 
 /// 本地导入模型的结果。
 class ModelImportResult {

@@ -4,9 +4,10 @@
 /// - Whisper 语音模型：Hugging Face `ggerganov/whisper.cpp`（模型清单见
 ///   `ggml-org/whisper.cpp` 仓库的 `models/` 目录）
 /// - Whisper 识别引擎包：`ggml-org/whisper.cpp` GitHub Tags（b 开头的滚动标签，如 b5907）
-/// - 本地翻译模型：ModelScope `Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`
+/// - 本地翻译模型：ModelScope `Tencent-Hunyuan/Hy-MT3-*-GGUF`（1.8B / 7B / 30B-A3B）
 /// - 本地翻译引擎包：`ggml-org/llama.cpp` GitHub Tags（b 开头的滚动标签，如 b13710；
 ///   Windows / Android 均已内置 CPU 引擎，此处为 Windows 可选的 CUDA / Vulkan GPU 引擎包）
+/// - 各清单面板按平台过滤：Windows 只展示 Windows 相关项，手机端只展示手机相关项。
 library;
 
 import 'package:flutter/material.dart';
@@ -38,13 +39,25 @@ const String kWhisperModelsPageUrl =
 const String kWhisperEngineSourceUrl =
     'https://github.com/ggml-org/whisper.cpp/tags';
 
-/// 本地翻译模型（Hy-MT3 GGUF）ModelScope 页面。
+/// 本地翻译模型（Hy-MT3 GGUF）ModelScope 页面（1.8B）。
 const String kHyMt3ModelSourceUrl =
     'https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF';
+
+/// 本地翻译模型（Hy-MT3 GGUF）ModelScope 页面（7B）。
+const String kHyMt3_7bModelSourceUrl =
+    'https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-7B-GGUF';
+
+/// 本地翻译模型（Hy-MT3 GGUF）ModelScope 页面（30B-A3B）。
+const String kHyMt3_30bModelSourceUrl =
+    'https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-30B-A3B-GGUF';
 
 /// 本地翻译引擎包（llama.cpp 预编译 zip）官方 Tags 页。
 const String kLlamaCppSourceUrl =
     'https://github.com/ggml-org/llama.cpp/tags';
+
+/// 本地翻译引擎包对应版本的官方 Release 页（随 [kBundledLlamaEngineVersion] 同步）。
+const String kLlamaCppReleaseUrl =
+    'https://github.com/ggml-org/llama.cpp/releases/tag/b13710';
 
 /// 百度翻译开放平台。
 const String kBaiduTranslatePlatformUrl = 'https://fanyi-api.baidu.com/';
@@ -62,10 +75,17 @@ const List<DownloadSourceLink> kWhisperEngineSourceLinks = [
 ];
 
 const List<DownloadSourceLink> kHyMt3ModelSourceLinks = [
-  DownloadSourceLink(name: 'ModelScope', url: kHyMt3ModelSourceUrl),
+  DownloadSourceLink(name: 'Hy-MT3-1.8B-GGUF（ModelScope）', url: kHyMt3ModelSourceUrl),
+  DownloadSourceLink(name: 'Hy-MT3-7B-GGUF（ModelScope）', url: kHyMt3_7bModelSourceUrl),
+  DownloadSourceLink(
+    name: 'Hy-MT3-30B-A3B-GGUF（ModelScope）',
+    url: kHyMt3_30bModelSourceUrl,
+  ),
 ];
 
-const List<DownloadSourceLink> kLlamaCppSourceLinks = [
+/// 翻译引擎包下载来源：具体版本的 Release 页 + Tags 汇总页。
+const List<DownloadSourceLink> kLlamaCppEngineSourceLinks = [
+  DownloadSourceLink(name: 'GitHub Release（b13710）', url: kLlamaCppReleaseUrl),
   DownloadSourceLink(name: 'GitHub Tags', url: kLlamaCppSourceUrl),
 ];
 
