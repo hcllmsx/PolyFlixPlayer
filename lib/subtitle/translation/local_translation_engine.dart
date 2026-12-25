@@ -3,8 +3,8 @@
 ///
 /// 两种运行方式：
 ///  1. 自动拉起（默认）：导入 GGUF 模型后按需启动 `llama-server`，闲置 3 分钟自动关闭。
-///     Windows 桌面端需另导入 llama.cpp 引擎包；Android（64 位 ARM、Android 9+）
-///     使用随 APK 内置的引擎，只需导入模型；
+///     Windows 与 Android（64 位 ARM、Android 9+）均内置 CPU 引擎，只需导入模型；
+///     Windows 还可另导入 CUDA / Vulkan 引擎包获得 GPU 加速；
 ///  2. 自定义端点：填写已启动的兼容服务地址（如 `http://127.0.0.1:8080/v1`），
 ///     既可用桌面端自启的 llama-server，也可让手机连接电脑上跑的翻译服务。
 ///
@@ -61,9 +61,7 @@ class LocalTranslationEngine implements TranslationEngine {
   @override
   String? get configurationError {
     if (isConfigured) return null;
-    return Platform.isAndroid
-        ? '请先导入 Hy-MT3 GGUF 模型，或填写本地兼容服务地址'
-        : '请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包，或填写本地兼容服务地址';
+    return '请先导入 Hy-MT3 GGUF 模型，或填写本地兼容服务地址';
   }
 
   @override
@@ -190,10 +188,11 @@ class LocalTranslationEngine implements TranslationEngine {
     if (pack == null) {
       throw TranslationException(
         Platform.isAndroid
-            ? '未找到内置翻译引擎（仅 64 位 ARM 且 Android 9 及以上设备支持）。'
+            ? '未找到内置翻译引擎（$kBundledLlamaEngineVersion，仅 64 位 ARM 且 Android 9 及以上设备支持）。'
                   '请切换为「连接已有服务」，或更换支持的设备。'
-            : '未找到本地翻译引擎包（llama-server.exe）。请在设置中导入 llama.cpp 官方 '
-                  'Windows 引擎包，或填写已启动的本地服务地址。',
+            : '未找到本地翻译引擎（$kBundledLlamaEngineVersion 内置引擎缺失，应用安装可能不完整）。'
+                  '请重新安装应用，或在设置中导入 llama.cpp 官方 Windows 引擎包，'
+                  '或填写已启动的本地服务地址。',
       );
     }
 
@@ -239,7 +238,7 @@ class LocalTranslationEngine implements TranslationEngine {
       );
     } on SocketException catch (e) {
       throw TranslationException(
-        '无法连接本地翻译服务（$apiEndpoint）：$e。请确认引擎包已导入、服务已启动。',
+        '无法连接本地翻译服务（$apiEndpoint）：$e。请确认应用安装完整或引擎包已导入、服务已启动。',
       );
     } catch (e) {
       throw TranslationException('请求本地翻译服务失败：$e');

@@ -24,7 +24,7 @@ let package = Package(
             // basenames (common.h, quants.h).
             publicHeadersPath: "whisper/include",
             cSettings: [
-                // whisper.cpp v1.9.5 (CPU backend) include roots
+                // whisper.cpp v1.9.6 (CPU backend) include roots
                 .headerSearchPath("whisper/include"),
                 .headerSearchPath("whisper/ggml/include"),
                 .headerSearchPath("whisper/ggml/src"),
@@ -34,7 +34,7 @@ let package = Package(
                 .define("GGML_USE_ACCELERATE", to: "1"),
                 .define("ACCELERATE_NEW_LAPACK", to: "1"),
                 .define("ACCELERATE_LAPACK_ILP64", to: "1"),
-                .define("WHISPER_VERSION", to: "\"1.9.5\""),
+                .define("WHISPER_VERSION", to: "\"1.9.6\""),
                 // keep inference usable in debug builds
                 .unsafeFlags(["-O3"]),
             ],
@@ -48,7 +48,7 @@ let package = Package(
                 .define("GGML_USE_ACCELERATE", to: "1"),
                 .define("ACCELERATE_NEW_LAPACK", to: "1"),
                 .define("ACCELERATE_LAPACK_ILP64", to: "1"),
-                .define("WHISPER_VERSION", to: "\"1.9.5\""),
+                .define("WHISPER_VERSION", to: "\"1.9.6\""),
                 .unsafeFlags(["-O3"]),
             ],
             linkerSettings: [

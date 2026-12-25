@@ -14,7 +14,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 find_package(Threads REQUIRED)
 
 # The native sources are shared with Android; both platforms build the same
-# vendored whisper.cpp v1.9.5 (CPU backend) plus the JSON request/stream API
+# vendored whisper.cpp v1.9.6 (CPU backend) plus the JSON request/stream API
 # in main.cpp.
 set(W ${CMAKE_CURRENT_SOURCE_DIR}/../android/src/whisper/whisper.cpp)
 
@@ -52,7 +52,7 @@ target_compile_definitions(whisper_ggml_core PRIVATE _GNU_SOURCE)
 # Upstream generates these from git; we vendor a fixed release.
 # (GGML_VERSION/GGML_COMMIT live in the vendored ggml/src/ggml-version.h.)
 target_compile_definitions(whisper_ggml_core PRIVATE
-    WHISPER_VERSION="1.9.5"
+    WHISPER_VERSION="1.9.6"
 )
 # -O3 unconditionally: Flutter's Linux debug config would otherwise leave
 # inference an order of magnitude slower (mirrors the iOS/macOS/Windows

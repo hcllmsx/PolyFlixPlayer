@@ -22,12 +22,24 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+/// 内置识别引擎（`whisper_ggml` 插件）的版本标识。
+///
+/// 插件版本见 `third_party/whisper_ggml/pubspec.yaml`（2.14.1），
+/// 其内置的 whisper.cpp 源码取自 tag `b5907`（即 v1.9.6，
+/// 见 `third_party/whisper_ggml/README.md`）。官方发布的 b5907 资产均为
+/// 预编译 `whisper-server` 引擎包，与内置源码同版本。
+/// 升级插件时同步修改这里，设置页与 AI 面板会展示该版本号。
+const String kBundledAsrEngineVersion = 'whisper.cpp v1.9.6 · b5907';
+
+/// 内置识别引擎的展示名（含版本号）。
+const String kBundledAsrEngineLabel = '内置 CPU 引擎（$kBundledAsrEngineVersion）';
+
 /// 引擎包类型。
 enum EngineKind {
   /// 纯 CPU 引擎包（官方 `whisper-bin-x64.zip`）。
   cpu,
 
-  /// NVIDIA 显卡加速（官方 `whisper-cublas-*-bin-x64.zip`）。
+  /// NVIDIA 显卡加速（官方 `whisper-bin-win-cuda-*-x64.zip`）。
   cuda,
 
   /// 多品牌显卡加速（官方未提供，需自行编译后按同样约定放入）。
@@ -41,6 +53,7 @@ class EnginePack {
     required this.rootDirPath,
     required this.serverExePath,
     required this.kind,
+    this.version,
   });
 
   /// 可执行文件所在目录（官方包解压后通常是 `<包根>\Release\`）。
@@ -58,12 +71,21 @@ class EnginePack {
   /// 引擎类型。
   final EngineKind kind;
 
+  /// 从引擎包 `whisper.dll` 里读到的 whisper.cpp 版本号（如 `1.9.4`）。
+  ///
+  /// 官方 zip 文件名不含构建号，但 `whisper.dll` 会内嵌版本常量，
+  /// 读不到时为 null（界面只省略版本，不影响使用）。
+  final String? version;
+
+  /// 带 `v` 前缀的版本号，如 `v1.9.4`；读不到版本时返回 null。
+  String? get versionLabel => version == null ? null : 'v$version';
+
   /// 展示名称。
   String get displayName => switch (kind) {
-        EngineKind.cpu => 'CPU 引擎包',
-        EngineKind.cuda => 'CUDA 引擎包',
-        EngineKind.vulkan => 'Vulkan 引擎包',
-      };
+    EngineKind.cpu => 'CPU 引擎包',
+    EngineKind.cuda => 'CUDA 引擎包',
+    EngineKind.vulkan => 'Vulkan 引擎包',
+  };
 
   /// 是否具备 GPU 加速能力。
   bool get supportsGpu => kind != EngineKind.cpu;
@@ -72,8 +94,11 @@ class EnginePack {
   String get dirName =>
       rootDirPath.split(Platform.pathSeparator).where((s) => s.isNotEmpty).last;
 
-  /// 展示用的完整描述：类型 + 目录名。
-  String get qualifiedName => '$displayName（$dirName）';
+  /// 展示用的完整描述：类型 + 目录名 + 版本（能读到时）。
+  String get qualifiedName {
+    final ver = versionLabel;
+    return '$displayName（$dirName${ver == null ? '' : ' $ver'}）';
+  }
 
   /// 包根目录是否就是引擎根目录本身。
   ///
@@ -162,12 +187,15 @@ class EnginePackManager {
       final packRoot = _packRootOf(dir.path, root.path);
       final key = packRoot.toLowerCase();
       if (!seen.add(key)) continue;
-      packs.add(EnginePack(
-        dirPath: dir.path,
-        rootDirPath: packRoot,
-        serverExePath: exe,
-        kind: _detectKind(dir),
-      ));
+      packs.add(
+        EnginePack(
+          dirPath: dir.path,
+          rootDirPath: packRoot,
+          serverExePath: exe,
+          kind: _detectKind(dir),
+          version: _detectVersion(dir),
+        ),
+      );
     }
     return packs;
   }
@@ -200,9 +228,9 @@ class EnginePackManager {
 
   /// 按能力与设置挑选要使用的引擎包。
   ///
-  /// [allowGpu] 为 false（用户勾了"强制 CPU"）时，只考虑 CPU 包；
-  /// 否则优先级为 CUDA > Vulkan > CPU。找不到任何引擎包时返回 null，
-  /// 调用方回落到内置的 CPU 插件。
+  /// [allowGpu] 为 false（用户打开"强制使用 CPU 识别"）时，只考虑 CPU 引擎包；
+  /// 只装了 GPU 包时返回 null，调用方回落到内置 CPU 引擎（不再拿 GPU 包跑 CPU）。
+  /// 否则优先级为 CUDA > Vulkan > CPU。
   Future<EnginePack?> resolvePreferred({bool allowGpu = true}) async {
     // 长视频会按分片反复调用本方法，这里做 5 秒短期缓存避免重复扫盘
     final now = DateTime.now();
@@ -231,8 +259,11 @@ class EnginePackManager {
     final cpu = packs.where((p) => p.kind == EngineKind.cpu).toList();
     if (cpu.isNotEmpty) return _newest(cpu);
 
-    // 只装了 GPU 包但用户要求强制 CPU：仍然用这个包（启动时加 -ng 关掉 GPU），
-    // 比回落内置插件更快（官方构建的多线程 CPU 路径更优）。
+    // 强制使用 CPU 且只装了 GPU 包：返回 null，回落到内置 CPU 引擎。
+    // 不再拿 CUDA/Vulkan 包加 -ng 跑 CPU —— 那样界面仍显示"CUDA 引擎包"，
+    // 与「强制使用 CPU 识别」的预期矛盾。
+    if (!allowGpu) return null;
+
     return _newest(packs);
   }
 
@@ -298,7 +329,9 @@ class EnginePackManager {
       EnginePack? existingSameKind;
 
       if (entries != null) {
-        if (!entries.any((e) => e.toLowerCase().endsWith('whisper-server.exe'))) {
+        if (!entries.any(
+          (e) => e.toLowerCase().endsWith('whisper-server.exe'),
+        )) {
           return const EngineImportResult(
             success: false,
             message: '压缩包内没有 whisper-server.exe，不像是 whisper.cpp 的 Windows 引擎包',
@@ -326,7 +359,10 @@ class EnginePackManager {
       final extractError = await extractZip(zipPath, staging.path, onProgress);
       if (extractError != null) {
         _deleteQuietly(staging);
-        return EngineImportResult(success: false, message: '解压失败：$extractError');
+        return EngineImportResult(
+          success: false,
+          message: '解压失败：$extractError',
+        );
       }
 
       // 1) 再校验一次（预检列不出内容时的兜底）：解压结果里必须有 whisper-server.exe
@@ -351,7 +387,8 @@ class EnginePackManager {
           _deleteQuietly(staging);
           return const EngineImportResult(
             success: false,
-            message: '该引擎包直接平铺在引擎目录根下，自动替换有风险，'
+            message:
+                '该引擎包直接平铺在引擎目录根下，自动替换有风险，'
                 '请先在引擎目录里手动清理后再导入',
           );
         }
@@ -362,7 +399,8 @@ class EnginePackManager {
           _deleteQuietly(staging);
           return EngineImportResult(
             success: false,
-            message: '替换失败：旧引擎包正在被占用（可能正在识别），'
+            message:
+                '替换失败：旧引擎包正在被占用（可能正在识别），'
                 '请等识别结束后重试。\n$e',
           );
         }
@@ -408,11 +446,7 @@ class EnginePackManager {
   /// `ZipFile.OpenRead`。两者都失败返回 null，调用方退化为"解压后再校验"。
   static Future<List<String>?> listZipEntries(String zipPath) async {
     try {
-      final tar = await Process.run(
-        'tar',
-        ['-tf', zipPath],
-        runInShell: false,
-      );
+      final tar = await Process.run('tar', ['-tf', zipPath], runInShell: false);
       if (tar.exitCode == 0) {
         final lines = (tar.stdout as String)
             .split(RegExp(r'\r?\n'))
@@ -427,17 +461,13 @@ class EnginePackManager {
 
     try {
       final escaped = zipPath.replaceAll("'", "''");
-      final ps = await Process.run(
-        'powershell',
-        [
-          '-NoProfile',
-          '-Command',
-          "Add-Type -AssemblyName System.IO.Compression.FileSystem; "
-              "[IO.Compression.ZipFile]::OpenRead('$escaped').Entries | "
-              'ForEach-Object { \$_.FullName }',
-        ],
-        runInShell: false,
-      );
+      final ps = await Process.run('powershell', [
+        '-NoProfile',
+        '-Command',
+        "Add-Type -AssemblyName System.IO.Compression.FileSystem; "
+            "[IO.Compression.ZipFile]::OpenRead('$escaped').Entries | "
+            'ForEach-Object { \$_.FullName }',
+      ], runInShell: false);
       if (ps.exitCode == 0) {
         final lines = (ps.stdout as String)
             .split(RegExp(r'\r?\n'))
@@ -488,24 +518,21 @@ class EnginePackManager {
   ) async {
     Future<Process> launch() async {
       try {
-        return await Process.start(
-          'tar',
-          ['-xf', zipPath, '-C', destDir],
-          runInShell: false,
-        );
+        return await Process.start('tar', [
+          '-xf',
+          zipPath,
+          '-C',
+          destDir,
+        ], runInShell: false);
       } catch (_) {
         final escapedZip = zipPath.replaceAll("'", "''");
         final escapedDest = destDir.replaceAll("'", "''");
-        return Process.start(
-          'powershell',
-          [
-            '-NoProfile',
-            '-Command',
-            "Expand-Archive -LiteralPath '$escapedZip' "
-                "-DestinationPath '$escapedDest' -Force",
-          ],
-          runInShell: false,
-        );
+        return Process.start('powershell', [
+          '-NoProfile',
+          '-Command',
+          "Expand-Archive -LiteralPath '$escapedZip' "
+              "-DestinationPath '$escapedDest' -Force",
+        ], runInShell: false);
       }
     }
 
@@ -606,5 +633,36 @@ class EnginePackManager {
       // 读取失败按 CPU 处理
     }
     return hasVulkan ? EngineKind.vulkan : EngineKind.cpu;
+  }
+
+  /// 已读取过的版本号缓存：`whisper.dll 路径|修改时间` → 版本（读不到存 null）。
+  static final Map<String, String?> _versionCache = {};
+
+  /// 从 `whisper.dll` 读取 whisper.cpp 版本号（如 `1.9.4`）。
+  ///
+  /// whisper.cpp 官方 Windows 包没有把版本写进 exe 的版本资源，也没提供
+  /// `--version` 参数；但 `WHISPER_VERSION` 字符串常量会编进 `whisper.dll`
+  /// （表现为一段独立、前后都是不可打印字节的 `x.y.z`）。
+  static String? _detectVersion(Directory dir) {
+    final sep = Platform.pathSeparator;
+    try {
+      final dll = File(
+        '${dir.path}$sep${Platform.isWindows ? 'whisper.dll' : 'libwhisper.so'}',
+      );
+      if (!dll.existsSync()) return null;
+      final stat = dll.statSync();
+      final key =
+          '${dll.path}|${stat.modified.millisecondsSinceEpoch}|${stat.size}';
+      if (_versionCache.containsKey(key)) return _versionCache[key];
+      final text = String.fromCharCodes(dll.readAsBytesSync());
+      final match = RegExp(
+        r'(?:^|[^\x20-\x7E])(\d+\.\d+\.\d+)(?=[^\x20-\x7E]|$)',
+      ).firstMatch(text);
+      final version = match?.group(1);
+      _versionCache[key] = version;
+      return version;
+    } catch (_) {
+      return null;
+    }
   }
 }

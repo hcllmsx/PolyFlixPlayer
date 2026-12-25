@@ -38,7 +38,7 @@
 - **字幕翻译**：在「设置」→「AI 翻译设置」中按需选择：
   - **在线 API**：填入百度翻译（APP ID 与密钥）或 Azure 翻译（密钥与区域）凭据；
   - **本地模型（离线）**：在「设置」→「AI 翻译设置」选择「本地模型」后，再二选一：
-    - **导入模型自动运行**（Windows 桌面端 / Android）：下载 `Hy-MT3-1.8B-GGUF`（ModelScope：`Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`，推荐 Q8_0 或 Q4_K_M）并「导入 GGUF 模型」。**Windows 桌面端**还需导入 llama.cpp 官方预编译引擎包：引擎包位于 GitHub Releases 的 **Pre-releases**（`b` 开头的滚动标签，如 `b13683`），下载 `llama-bXXXXX-bin-win-cpu-x64.zip`（26MB，纯 CPU）或 `llama-bXXXXX-bin-win-vulkan-x64.zip`（30MB，显卡加速）；`v1.x` 正式版只含源码与 `nightly-tag.txt`，没有二进制包。**Android 端**（64 位 ARM、Android 9 及以上）已内置 llama.cpp CPU 引擎，无需导入引擎包，导入 GGUF 模型即可。应用按需自动启动 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭；
+    - **导入模型自动运行**（Windows 桌面端 / Android）：下载 `Hy-MT3-1.8B-GGUF`（ModelScope：`Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`，推荐 Q8_0 或 Q4_K_M）并「导入 GGUF 模型」。**Windows 桌面端**与 **Android 端**（64 位 ARM、Android 9 及以上）均已内置 llama.cpp CPU 翻译引擎（`llama-b13710`），导入 GGUF 模型即可使用；Windows 端如需显卡加速，可另行导入 llama.cpp 官方预编译引擎包（GitHub Tags 页，`b` 开头的滚动标签如 `b13710`，下载 `llama-bXXXXX-bin-win-vulkan-x64.zip` 约 30MB 或 CUDA 版本；`v1.x` 正式版只含源码与 `nightly-tag.txt`，没有二进制包），再在设置页用「导入引擎包」导入。应用按需自动启动 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭；
     - **连接已有服务**（桌面 / Android）：自行启动已加载翻译模型的 OpenAI 兼容服务（如 `llama-server --jinja`），在「本地服务地址」填 `http://127.0.0.1:8080/v1` 即可，软件内无需导入模型或引擎包；Android 端填电脑局域网 IP（服务端需 `--host 0.0.0.0` 并放行防火墙）。
 
 ### Windows 端
@@ -66,7 +66,7 @@
 | **Windows 版** | `PolyFlixPlayer` 绿色压缩包，解压后运行 `PolyFlixPlayer.exe` |
 | **Android 版** | 安装包 APK，直接在手机上安装 |
 
-> AI 语音模型与识别引擎包请从官方源下载：语音模型见 [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp)，识别引擎包见 [whisper.cpp Releases](https://github.com/ggml-org/whisper.cpp/releases)。应用内「设置 → 使用帮助」也整理了完整下载说明。
+> AI 语音模型与识别引擎包请从官方源下载：语音模型见 [ggerganov/whisper.cpp](https://huggingface.co/ggerganov/whisper.cpp)（模型清单见 [whisper.cpp models](https://github.com/ggml-org/whisper.cpp/tree/master/models)），识别引擎包见 [whisper.cpp Tags](https://github.com/ggml-org/whisper.cpp/tags)。应用内「设置 → 使用帮助」也整理了完整下载说明。
 
 ---
 

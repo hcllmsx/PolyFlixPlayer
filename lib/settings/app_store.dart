@@ -10,6 +10,7 @@
 /// 注意：本次切换**不做旧数据迁移**——老用户的设置回到默认值、播放列表清空（有意为之）。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -36,6 +37,13 @@ class AppStore {
 
   Map<String, dynamic> _data = {};
   bool _loaded = false;
+
+  /// 写入队列：所有落盘串行执行。
+  ///
+  /// 设置项常常在很短时间内连续写入（例如切翻译方式、选模型、测试连接各写一次），
+  /// 并发 `writeAsString` 会同时截断同一个文件导致内容交错、JSON 损坏；
+  /// 下次启动解析失败就会整体回退默认值（Android 上表现为翻译方式莫名回到在线 API）。
+  Future<void> _writeQueue = Future<void>.value();
 
   /// 存储文件路径：
   /// - 桌面端为 `%LOCALAPPDATA%\PolyFlixPlayer\<文件名>`；
@@ -105,14 +113,41 @@ class AppStore {
   Future<void> setMap(String key, Map<String, Object?> value) =>
       _write(key, value);
 
-  /// 写内存 + 落盘。缩进 JSON：文件很小，方便用户直接查看甚至手改。
-  Future<void> _write(String key, Object? value) async {
-    await _ensureLoaded();
-    _data[key] = value;
+  /// 写内存 + 落盘（串行、原子）。缩进 JSON：文件很小，方便用户直接查看甚至手改。
+  Future<void> _write(String key, Object? value) {
+    final completer = Completer<void>();
+    _writeQueue = _writeQueue.then((_) async {
+      try {
+        await _ensureLoaded();
+        _data[key] = value;
+        await _persist();
+      } catch (_) {
+        // 落盘失败不影响本次生效
+      } finally {
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  /// 原子落盘：先写临时文件再改名覆盖。
+  ///
+  /// 进程在写入途中被杀时旧文件仍然完整，不会留下半截 JSON 导致设置全部丢失。
+  Future<void> _persist() async {
+    final file = _file();
+    final content = _encoder.convert(_data);
+    final tmp = File('${file.path}.tmp');
     try {
-      await _file().writeAsString(_encoder.convert(_data));
+      await tmp.writeAsString(content, flush: true);
+      try {
+        await tmp.rename(file.path);
+        return;
+      } catch (_) {
+        // Windows 上目标文件存在时 rename 可能失败，退化为直接覆盖
+      }
     } catch (_) {
-      // 落盘失败不影响本次生效
+      // 写临时文件失败，走直接覆盖兜底
     }
+    await file.writeAsString(content, flush: true);
   }
 }

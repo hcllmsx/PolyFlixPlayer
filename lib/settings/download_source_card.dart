@@ -1,11 +1,12 @@
 /// 官方下载来源指引（语音模型 / 识别引擎 / 翻译模型与引擎）。
 ///
 /// 网盘分享链接已失效并移除，改为引导用户到官方源自行下载：
-/// - Whisper 语音模型：Hugging Face `ggerganov/whisper.cpp`
-/// - Whisper 识别引擎包：`ggml-org/whisper.cpp` GitHub Releases
+/// - Whisper 语音模型：Hugging Face `ggerganov/whisper.cpp`（模型清单见
+///   `ggml-org/whisper.cpp` 仓库的 `models/` 目录）
+/// - Whisper 识别引擎包：`ggml-org/whisper.cpp` GitHub Tags（b 开头的滚动标签，如 b5907）
 /// - 本地翻译模型：ModelScope `Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`
-/// - 本地翻译引擎包：`ggml-org/llama.cpp` GitHub Releases（Pre-releases，Windows 用；
-///   Android 端引擎随 APK 内置，无需下载引擎包）
+/// - 本地翻译引擎包：`ggml-org/llama.cpp` GitHub Tags（b 开头的滚动标签，如 b13710；
+///   Windows / Android 均已内置 CPU 引擎，此处为 Windows 可选的 CUDA / Vulkan GPU 引擎包）
 library;
 
 import 'package:flutter/material.dart';
@@ -25,21 +26,25 @@ class DownloadSourceLink {
   final String url;
 }
 
-/// 语音模型（ggml-*.bin）官方仓库。
+/// 语音模型（ggml-*.bin）官方仓库（实际文件下载）。
 const String kWhisperModelSourceUrl =
     'https://huggingface.co/ggerganov/whisper.cpp';
 
-/// 识别引擎包（whisper.cpp 预编译 zip）官方发布页。
+/// whisper.cpp 官方模型目录说明（模型清单与下载方式索引）。
+const String kWhisperModelsPageUrl =
+    'https://github.com/ggml-org/whisper.cpp/tree/master/models';
+
+/// 识别引擎包（whisper.cpp 预编译 zip）官方 Tags 页。
 const String kWhisperEngineSourceUrl =
-    'https://github.com/ggml-org/whisper.cpp/releases';
+    'https://github.com/ggml-org/whisper.cpp/tags';
 
 /// 本地翻译模型（Hy-MT3 GGUF）ModelScope 页面。
 const String kHyMt3ModelSourceUrl =
     'https://modelscope.cn/models/Tencent-Hunyuan/Hy-MT3-1.8B-GGUF';
 
-/// 本地翻译引擎包（llama.cpp 预编译 zip）官方发布页。
+/// 本地翻译引擎包（llama.cpp 预编译 zip）官方 Tags 页。
 const String kLlamaCppSourceUrl =
-    'https://github.com/ggml-org/llama.cpp/releases';
+    'https://github.com/ggml-org/llama.cpp/tags';
 
 /// 百度翻译开放平台。
 const String kBaiduTranslatePlatformUrl = 'https://fanyi-api.baidu.com/';
@@ -48,11 +53,12 @@ const String kBaiduTranslatePlatformUrl = 'https://fanyi-api.baidu.com/';
 const String kAzurePortalUrl = 'https://portal.azure.com/';
 
 const List<DownloadSourceLink> kWhisperModelSourceLinks = [
-  DownloadSourceLink(name: 'Hugging Face', url: kWhisperModelSourceUrl),
+  DownloadSourceLink(name: 'Hugging Face 模型仓库', url: kWhisperModelSourceUrl),
+  DownloadSourceLink(name: 'GitHub 模型清单', url: kWhisperModelsPageUrl),
 ];
 
 const List<DownloadSourceLink> kWhisperEngineSourceLinks = [
-  DownloadSourceLink(name: 'GitHub Releases', url: kWhisperEngineSourceUrl),
+  DownloadSourceLink(name: 'GitHub Tags', url: kWhisperEngineSourceUrl),
 ];
 
 const List<DownloadSourceLink> kHyMt3ModelSourceLinks = [
@@ -60,7 +66,7 @@ const List<DownloadSourceLink> kHyMt3ModelSourceLinks = [
 ];
 
 const List<DownloadSourceLink> kLlamaCppSourceLinks = [
-  DownloadSourceLink(name: 'GitHub Releases', url: kLlamaCppSourceUrl),
+  DownloadSourceLink(name: 'GitHub Tags', url: kLlamaCppSourceUrl),
 ];
 
 const List<DownloadSourceLink> kBaiduPlatformSourceLinks = [

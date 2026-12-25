@@ -38,7 +38,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('使用中...'), findsNothing);
-    expect(find.text('请先导入模型与引擎包'), findsOneWidget);
+    expect(find.text('请先导入 GGUF 模型'), findsOneWidget);
 
     // 切回在线 API：恢复「使用中...」
     aiTranslationMode.value = 'online';
@@ -58,7 +58,7 @@ void main() {
     expect(find.text('导入 GGUF 模型'), findsOneWidget);
     expect(find.text('导入引擎包'), findsOneWidget);
     expect(find.text('本地服务地址'), findsNothing);
-    expect(find.text('请先导入模型与引擎包'), findsOneWidget);
+    expect(find.text('请先导入 GGUF 模型'), findsOneWidget);
 
     // 「连接已有服务」分支：只出现服务地址配置
     aiLocalSubMode.value = 'endpoint';

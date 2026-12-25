@@ -12,7 +12,7 @@ set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 set(W ${CMAKE_CURRENT_SOURCE_DIR}/whisper.cpp)
 
-# Vendored whisper.cpp v1.9.5, CPU backend only. The arch/ sources are
+# Vendored whisper.cpp v1.9.6, CPU backend only. The arch/ sources are
 # internally guarded per architecture, so compiling arm + x86 on every ABI
 # is safe; the wrong-arch files compile to nothing.
 file(GLOB GGML_SRC
@@ -47,7 +47,7 @@ target_compile_definitions(whisper PRIVATE _GNU_SOURCE)
 # Upstream generates these from git; we vendor a fixed release.
 # (GGML_VERSION/GGML_COMMIT live in the vendored ggml/src/ggml-version.h.)
 target_compile_definitions(whisper PRIVATE
-    WHISPER_VERSION="1.9.5"
+    WHISPER_VERSION="1.9.6"
 )
 # No -march override: the previous armv8.2-a+fp16 flags SIGILLed on
 # armv8.0 devices (issue #15). Baseline armv8-a runs everywhere.

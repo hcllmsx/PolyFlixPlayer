@@ -76,8 +76,8 @@ final ValueNotifier<String> aiTranslationTargetLang = ValueNotifier<String>(
   'zh-Hans',
 );
 
-/// 翻译方式（online / local）。
-final ValueNotifier<String> aiTranslationMode = ValueNotifier<String>('online');
+/// 翻译方式（local / online），默认本地模型。
+final ValueNotifier<String> aiTranslationMode = ValueNotifier<String>('local');
 
 /// 在线翻译服务提供商（baidu / azure）。
 final ValueNotifier<String> aiTranslationProvider = ValueNotifier<String>(
@@ -114,7 +114,7 @@ final ValueNotifier<String> aiTranslationCustomProxy = ValueNotifier<String>(
 
 /// 本地翻译的运行方式：
 /// - 'auto'     ：导入 GGUF 模型后由应用按需自动拉起 llama-server
-///                （Windows 需另导入引擎包；Android 使用内置 ARM64 引擎）；
+///                （Windows / Android 均内置 CPU 引擎，Windows 还可另导入 GPU 引擎包）；
 /// - 'endpoint' ：连接用户已自行启动的 OpenAI 兼容本地服务（不导入模型/引擎）。
 final ValueNotifier<String> aiLocalSubMode = ValueNotifier<String>('auto');
 
@@ -203,7 +203,8 @@ Future<void> loadAppSettings() async {
   aiTranslationEnabled.value = store.getBool(_kAiTranslationEnabled, true);
   aiTranslationTargetLang.value =
       store.getString(_kAiTranslationTargetLang) ?? 'zh-Hans';
-  aiTranslationMode.value = store.getString(_kAiTranslationMode) ?? 'online';
+  final savedMode = store.getString(_kAiTranslationMode);
+  aiTranslationMode.value = savedMode == 'online' ? 'online' : 'local';
   final savedProvider = store.getString(_kAiTranslationProvider) ?? 'baidu';
   aiTranslationProvider.value = (savedProvider == 'tencent')
       ? 'baidu'

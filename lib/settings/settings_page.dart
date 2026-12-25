@@ -399,6 +399,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Divider(height: 1),
+                      // 先引擎、后模型：与翻译设置保持同一顺序，先备好运行引擎再选模型。
+                      _buildAsrPerformanceRow(scheme),
+                      const Divider(height: 1),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                         child: Row(
@@ -452,8 +455,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             onPressed: _openModelDirectory,
                           ),
                       ]),
-                      const Divider(height: 1),
-                      _buildAsrPerformanceRow(scheme),
                       const SizedBox(height: 8),
                     ],
                   );
@@ -764,7 +765,10 @@ class _SettingsPageState extends State<SettingsPage> {
             if (hasGpuPack)
               SwitchListTile(
                 value: aiAsrForceCpu.value,
-                onChanged: (v) => setAiAsrForceCpu(v),
+                onChanged: (v) async {
+                  await setAiAsrForceCpu(v);
+                  await _refreshEnginePacks();
+                },
                 secondary: Icon(
                   Icons.developer_board_off_rounded,
                   color: scheme.primary,
@@ -822,7 +826,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 },
               ),
             ],
-            const SizedBox(height: 14),
+            const SizedBox(height: 4),
           ],
         );
       },
@@ -1045,21 +1049,15 @@ class _SettingsPageState extends State<SettingsPage> {
     if (_checkingEngine) return '正在检测…';
 
     if (!isDesktopPlatform) {
-      return '当前使用：内置 CPU 引擎';
+      return '当前使用：$kBundledAsrEngineLabel';
     }
 
     final preferred = _preferredEngine;
     if (preferred == null) {
-      return _enginePacks.isEmpty
-          ? '未安装引擎包：使用内置 CPU 引擎'
-          : '已安装 ${_enginePacks.length} 个引擎包，但当前设置下不使用（见下方开关）';
+      return '当前使用：$kBundledAsrEngineLabel';
     }
 
-    final gpuActive = preferred.supportsGpu && !aiAsrForceCpu.value;
-    final extra = _enginePacks.length - 1;
-    final extraText = extra > 0 ? '，另有 $extra 个备用包' : '';
-    return '当前使用：${preferred.qualifiedName}'
-        '（${gpuActive ? 'GPU 加速' : 'CPU 识别'}）$extraText';
+    return '当前使用：${preferred.qualifiedName}';
   }
 
   Future<void> _openModelDirectory() async {

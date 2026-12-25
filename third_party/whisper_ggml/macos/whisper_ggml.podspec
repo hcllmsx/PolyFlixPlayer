@@ -25,7 +25,7 @@ A new Flutter FFI plugin project.
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
     'CLANG_CXX_LANGUAGE_STANDARD' => 'c++20',
-    # whisper.cpp v1.9.5 (CPU backend) include roots
+    # whisper.cpp v1.9.6 (CPU backend) include roots
     'HEADER_SEARCH_PATHS' => [
       '"$(PODS_TARGET_SRCROOT)/whisper_ggml/Sources/whisper_ggml/whisper/include"',
       '"$(PODS_TARGET_SRCROOT)/whisper_ggml/Sources/whisper_ggml/whisper/ggml/include"',
@@ -33,7 +33,7 @@ A new Flutter FFI plugin project.
       '"$(PODS_TARGET_SRCROOT)/whisper_ggml/Sources/whisper_ggml/whisper/ggml/src/ggml-cpu"',
       '"$(PODS_TARGET_SRCROOT)/whisper_ggml/Sources/whisper_ggml/whisper/src"',
     ].join(' '),
-    'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) GGML_USE_CPU=1 GGML_USE_ACCELERATE=1 ACCELERATE_NEW_LAPACK=1 ACCELERATE_LAPACK_ILP64=1 WHISPER_VERSION=\"1.9.5\"',
+    'GCC_PREPROCESSOR_DEFINITIONS' => '$(inherited) GGML_USE_CPU=1 GGML_USE_ACCELERATE=1 ACCELERATE_NEW_LAPACK=1 ACCELERATE_LAPACK_ILP64=1 WHISPER_VERSION=\"1.9.6\"',
     # keep inference usable in debug builds
     'GCC_OPTIMIZATION_LEVEL' => '3',
   }

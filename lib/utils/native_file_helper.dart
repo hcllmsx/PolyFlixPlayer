@@ -149,7 +149,7 @@ abstract final class NativeFileHelper {
   //   ├── models\whisper\              ← Whisper ASR 模型
   //   ├── models\translation\          ← 本地翻译 GGUF 模型（Hy-MT3 等）
   //   ├── engine\                      ← 识别引擎包（CUDA / Vulkan，见 EnginePackManager）
-  //   └── engine\translation\          ← 本地翻译引擎包（llama-server，见 LlamaEnginePackManager）
+  //   └── engine\translation\          ← 用户导入的翻译引擎包（CUDA / Vulkan；内置 CPU 引擎在安装目录，见 LlamaEnginePackManager）
   //
   //   %TEMP%\PolyFlixPlayer\           ← 可随时清理的临时缓存（清理缓存会整个删掉）
   //   ├── subtitles\                   ← 已生成的字幕缓存

@@ -229,6 +229,14 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
 
+# 内置 llama.cpp CPU 翻译引擎（官方 win-cpu-x64 包的 llama-server + 必需 DLL + 各档
+# CPU 后端，约 49MB，来源与升级方式见 third_party/llama_cpp/README.md）。
+# 随应用安装到 data/engine/translation/cpu，由 Dart 端 LlamaEnginePackManager 识别为
+# 内置 CPU 引擎；用户仍可另导入 CUDA / Vulkan 引擎包获得 GPU 加速。
+install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/llama_cpp/windows_cpu/"
+   DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/engine/translation/cpu"
+   COMPONENT Runtime)
+
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.
 set(FLUTTER_ASSET_DIR_NAME "flutter_assets")

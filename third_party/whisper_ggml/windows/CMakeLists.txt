@@ -13,7 +13,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # The native sources are shared with Android; both platforms build the same
-# vendored whisper.cpp v1.9.5 (CPU backend) plus the JSON request/stream API
+# vendored whisper.cpp v1.9.6 (CPU backend) plus the JSON request/stream API
 # in main.cpp.
 set(W ${CMAKE_CURRENT_SOURCE_DIR}/../android/src/whisper/whisper.cpp)
 
@@ -63,7 +63,7 @@ target_compile_definitions(whisper_ggml_core PUBLIC GGML_USE_CPU)
 # Upstream generates these from git; we vendor a fixed release.
 # (GGML_VERSION/GGML_COMMIT live in the vendored ggml/src/ggml-version.h.)
 target_compile_definitions(whisper_ggml_core PRIVATE
-    WHISPER_VERSION="1.9.5"
+    WHISPER_VERSION="1.9.6"
 )
 
 # AVX2 matches upstream whisper.cpp's standard x64 Windows binaries and is

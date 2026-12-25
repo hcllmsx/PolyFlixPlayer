@@ -1,7 +1,7 @@
 /// 全部识别引擎对照表（介绍表格 + 当前使用状态）。
 ///
 /// 引擎包 = whisper.cpp 官方发布的预编译二进制（zip）。应用**不内置下载**，
-/// 用户按表格选好包 → 到官方 GitHub Releases 下载同名 zip → 用设置页的「导入引擎」导入。
+/// 用户按表格选好包 → 到官方 GitHub Tags 下载同名 zip → 用设置页的「导入引擎」导入。
 ///
 /// 为什么需要引擎包：内置插件是纯 CPU 构建，装上 CUDA / OpenCL 等引擎包后
 /// 才能用 GPU 加速（详见 README 的「AI 语音识别：性能与硬件」）。
@@ -57,12 +57,12 @@ class EngineCatalogEntry {
   final bool unsupported;
 }
 
-/// 引擎包清单（对应 whisper.cpp 官方 b5130 版本的发布产物）。
+/// 引擎包清单（对应 whisper.cpp 官方 b5907 版本的发布产物）。
 const List<EngineCatalogEntry> engineCatalog = [
   EngineCatalogEntry(
     group: EngineGroup.winX64,
     fileName: 'whisper-bin-x64.zip',
-    sizeLabel: '8.2 MB',
+    sizeLabel: '8.7 MB',
     summary:
         'Windows 64 位 · 纯 CPU。最通用，任何机器都能跑；'
         '效果与不装引擎包时基本一致，装上主要是为了让 CPU 多线程路径更完整。',
@@ -70,7 +70,7 @@ const List<EngineCatalogEntry> engineCatalog = [
   EngineCatalogEntry(
     group: EngineGroup.winX64,
     fileName: 'whisper-blas-bin-x64.zip',
-    sizeLabel: '20.4 MB',
+    sizeLabel: '20.9 MB',
     summary:
         'Windows 64 位 · CPU + OpenBLAS。用 BLAS 加速矩阵运算，'
         '纯 CPU 识别通常比上面的纯 CPU 包更快，核显机器也适用。',
@@ -78,8 +78,8 @@ const List<EngineCatalogEntry> engineCatalog = [
   ),
   EngineCatalogEntry(
     group: EngineGroup.winX64,
-    fileName: 'whisper-cublas-12.4.0-bin-x64.zip',
-    sizeLabel: '643.3 MB',
+    fileName: 'whisper-bin-win-cuda-12.4.0-x64.zip',
+    sizeLabel: '701.5 MB',
     summary:
         'Windows 64 位 · NVIDIA 显卡（CUDA 12.4）。'
         'N 卡 + 较新驱动选这个，GPU 加速效果最好（如 RTX 40 系）。',
@@ -87,8 +87,8 @@ const List<EngineCatalogEntry> engineCatalog = [
   ),
   EngineCatalogEntry(
     group: EngineGroup.winX64,
-    fileName: 'whisper-cublas-11.8.0-bin-x64.zip',
-    sizeLabel: '260.3 MB',
+    fileName: 'whisper-bin-win-cuda-11.8.0-x64.zip',
+    sizeLabel: '730.7 MB',
     summary:
         'Windows 64 位 · NVIDIA 显卡（CUDA 11.8）。'
         '显卡驱动较旧（或系统较老）时选这个。',
@@ -102,35 +102,35 @@ const List<EngineCatalogEntry> engineCatalog = [
   EngineCatalogEntry(
     group: EngineGroup.winArm64,
     fileName: 'whisper-bin-win-opencl-adreno-arm64.zip',
-    sizeLabel: '4.7 MB',
+    sizeLabel: '4.9 MB',
     summary:
         'Windows on ARM64 · 高通 Adreno 核显走 OpenCL 加速。'
         '骁龙 X 笔记本想用核显加速时选这个。',
   ),
   EngineCatalogEntry(
     group: EngineGroup.winArm64,
-    fileName: 'whisper-bin-win-cuda-13.4-arm64.zip',
-    sizeLabel: '275.6 MB',
+    fileName: 'whisper-bin-win-cuda-13.5-arm64.zip',
+    sizeLabel: '417.5 MB',
     summary:
-        'Windows on ARM64 · NVIDIA 显卡（CUDA 13.4）。较冷门的组合，'
+        'Windows on ARM64 · NVIDIA 显卡（CUDA 13.5）。较冷门的组合，'
         '只有 ARM 版 Windows 且外接 N 卡时才用得到。',
   ),
   EngineCatalogEntry(
     group: EngineGroup.winX86,
     fileName: 'whisper-bin-Win32.zip',
-    sizeLabel: '5.1 MB',
+    sizeLabel: '5.5 MB',
     summary: 'Windows 32 位 · 纯 CPU。仅 32 位系统需要（很老的机器）。',
   ),
   EngineCatalogEntry(
     group: EngineGroup.winX86,
     fileName: 'whisper-blas-bin-Win32.zip',
-    sizeLabel: '11.8 MB',
+    sizeLabel: '12.2 MB',
     summary: 'Windows 32 位 · CPU + OpenBLAS。32 位系统下的加速版。',
   ),
   EngineCatalogEntry(
     group: EngineGroup.other,
     fileName: 'whisper-bin-ubuntu-x64.tar.gz',
-    sizeLabel: '9.3 MB',
+    sizeLabel: '9.9 MB',
     summary: 'Linux x64 · 纯 CPU。本播放器不支持 Linux。',
     unsupported: true,
   ),
@@ -143,8 +143,8 @@ const List<EngineCatalogEntry> engineCatalog = [
   ),
   EngineCatalogEntry(
     group: EngineGroup.other,
-    fileName: 'whisper-b5130-xcframework.zip',
-    sizeLabel: '54.5 MB',
+    fileName: 'whisper-b5907-xcframework.zip',
+    sizeLabel: '64.1 MB',
     summary: 'Apple（iOS / macOS）XCFramework。本播放器不支持 Apple 平台。',
     unsupported: true,
   ),
@@ -167,7 +167,6 @@ class EngineCatalogSheet extends StatefulWidget {
 }
 
 class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
-  List<EnginePack> _installed = const [];
   EnginePack? _preferred;
   bool _loading = true;
 
@@ -181,13 +180,11 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
   }
 
   Future<void> _refresh() async {
-    final packs = await EnginePackManager.instance.resolveAll();
     final preferred = await EnginePackManager.instance.resolvePreferred(
       allowGpu: !aiAsrForceCpu.value,
     );
     if (!mounted) return;
     setState(() {
-      _installed = packs;
       _preferred = preferred;
       _loading = false;
     });
@@ -239,12 +236,12 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
               shrinkWrap: true,
               children: [
                 _statusCard(scheme),
-                // 下载来源：引导到 whisper.cpp 官方 GitHub Releases
+                // 下载来源：引导到 whisper.cpp 官方 GitHub Tags
                 const DownloadSourceCard(
                   title: '引擎包下载来源',
                   message:
-                      '请到 whisper.cpp 官方 GitHub Releases 页面，'
-                      '找到对应版本（如 b5130）并下载与下表同名的 zip 压缩包，'
+                      '请到 whisper.cpp 官方 GitHub Tags 页面，'
+                      '进入对应版本（如 b5907，对应 v1.9.6）并下载与下表同名的 zip 压缩包，'
                       '再用设置页的「导入引擎」导入。',
                   links: kWhisperEngineSourceLinks,
                 ),
@@ -269,15 +266,9 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
     if (_loading) {
       text = '正在检查已安装的引擎包…';
     } else if (_preferred == null) {
-      text = _installed.isEmpty
-          ? '当前：内置 CPU 插件（未安装引擎包）—— 识别可以正常用，只是没有 GPU 加速。'
-          : '已安装 ${_installed.length} 个引擎包，但当前设置下不使用（可在设置页关闭「强制使用 CPU 识别」）。';
+      text = '当前使用：$kBundledAsrEngineLabel';
     } else {
-      final gpu = _preferred!.supportsGpu && !aiAsrForceCpu.value;
-      final extra = _installed.length - 1;
-      text =
-          '当前使用：${_preferred!.qualifiedName}（${gpu ? 'GPU 加速' : 'CPU 识别'}）'
-          '${extra > 0 ? '，另有 $extra 个备用包' : ''}';
+      text = '当前使用：${_preferred!.qualifiedName}';
     }
 
     return Container(
@@ -460,7 +451,7 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Text(
         '提示：引擎包与模型是两回事——模型决定"准不准"，引擎包只决定"快不快"。'
-        '不装引擎包也能正常识别（内置 CPU 插件）。'
+        '不装引擎包也能正常识别（$kBundledAsrEngineLabel）。'
         '导入 CUDA 引擎包请确认显卡驱动较新，识别报错时可在设置页打开「强制使用 CPU 识别」排查。',
         style: TextStyle(
           fontSize: 12,

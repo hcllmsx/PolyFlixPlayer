@@ -298,7 +298,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
         .then((pack) {
           if (!mounted) return;
           setState(() {
-            _engineLabel = pack == null ? '内置 CPU 引擎' : pack.displayName;
+            _engineLabel = pack == null ? kBundledAsrEngineLabel : pack.displayName;
           });
         });
   }
@@ -522,7 +522,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
       AppToast.show(
         context,
         '所选模型 $_selectedModel 尚未导入：请在设置页「浏览全部模型」里按文件名对照，'
-        '从 Hugging Face 官方仓库下载后用「导入模型」导入（详见设置 → 使用帮助）',
+        '从 whisper.cpp 官方模型仓库（Hugging Face）下载后用「导入模型」导入（详见设置 → 使用帮助）',
         isError: true,
       );
       return;
@@ -892,6 +892,10 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
     if (check.isConfigured) return true;
 
     final errorMsg = check.errorMessage ?? '未配置翻译服务凭据';
+    final isLocalMode = aiTranslationMode.value == 'local';
+    final fixHint = isLocalMode
+        ? '请前往「设置 → 翻译服务 → 本地模型」导入 GGUF 模型或填写本地服务地址后重试。'
+        : '请前往「设置」页面填写对应翻译 API 的 Key 或密钥后即可使用。';
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -905,7 +909,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
           ],
         ),
         content: Text(
-          '$errorMsg。\n\n请前往「设置」页面填写对应翻译 API 的 Key 或密钥后即可使用。',
+          '$errorMsg。\n\n$fixHint',
           style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.5),
         ),
         actions: [

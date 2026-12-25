@@ -66,6 +66,24 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return fp.isNotEmpty && verified.isNotEmpty && fp == verified;
   }
 
+  /// 当前实际会采用的引擎（与 [LlamaEnginePackManager.resolvePreferred] 一致）：
+  /// 未强制 CPU 时 GPU 包优先（CUDA > Vulkan）；否则优先用户导入的 CPU 包，
+  /// 最后回退到内置 CPU 引擎。
+  LlamaEnginePack? get _activeEngine {
+    if (_enginePacks.isEmpty) return null;
+    if (!aiLocalForceCpu.value) {
+      for (final kind in [LlamaEngineKind.cuda, LlamaEngineKind.vulkan]) {
+        final hit = _enginePacks.where((p) => p.kind == kind).firstOrNull;
+        if (hit != null) return hit;
+      }
+    }
+    return _enginePacks
+            .where((p) => p.kind == LlamaEngineKind.cpu && !p.bundled)
+            .firstOrNull ??
+        _enginePacks.where((p) => p.kind == LlamaEngineKind.cpu).firstOrNull ??
+        _enginePacks.first;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -246,9 +264,9 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                             ? '1. 请先导入 Hy-MT3 GGUF 模型（Android 端使用应用内置翻译引擎，无需导入引擎包）。\n'
                                   '2. 首次加载 1.8B 模型需要数秒至数十秒，请稍候重试；手机 CPU 推理较慢属正常现象。\n'
                                   '3. 若提示内存不足，建议改用更小的 Q4_K_M 模型（约 1.2GB）。'
-                            : '1. 请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包（含 llama-server.exe）。\n'
-                                  '2. 首次加载 1.8B 模型需要几秒，请稍候重试；CPU 推理速度较慢属正常现象。\n'
-                                  '3. GPU 引擎包驱动异常时可在设置中勾选「强制使用 CPU 推理」。')
+                            : '1. 请先导入 Hy-MT3 GGUF 模型（Windows 端已内置 CPU 翻译引擎，导入模型即可使用）。\n'
+                                  '2. 首次加载 1.8B 模型需要数秒至数十秒，请稍候重试；CPU 推理速度较慢属正常现象。\n'
+                                  '3. GPU 引擎包驱动异常时可在设置中勾选「强制使用 CPU 推理」；若提示内存不足，建议改用更小的 Q4_K_M 模型（约 1.2GB）。')
                       : engine.id == 'baidu'
                       ? (aiBaiduModelType.value == 'llm'
                             ? '1. 请确认在百度翻译开放平台已开通【大模型文本翻译】服务（每月赠送 100 万字符）。\n2. 请确认填写的是【开发者信息】页面的 APP ID 和 密钥。\n3. 请检查本地网络连接。'
@@ -357,7 +375,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                     ),
                     const SizedBox(height: 16),
 
-                    // 2. 翻译方式单选 (本地模型 vs 在线 API)
+                    // 2. 翻译方式单选 (本地模型 vs 在线 API)，本地模型在前且为默认
                     Text(
                       '翻译引擎方式',
                       style: TextStyle(
@@ -372,14 +390,14 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                       child: SegmentedButton<String>(
                         segments: const [
                           ButtonSegment<String>(
-                            value: 'online',
-                            icon: Icon(Icons.cloud_outlined, size: 18),
-                            label: Text('在线 API'),
-                          ),
-                          ButtonSegment<String>(
                             value: 'local',
                             icon: Icon(Icons.memory_rounded, size: 18),
                             label: Text('本地模型'),
+                          ),
+                          ButtonSegment<String>(
+                            value: 'online',
+                            icon: Icon(Icons.cloud_outlined, size: 18),
+                            label: Text('在线 API'),
                           ),
                         ],
                         selected: {mode},
@@ -421,12 +439,14 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     final String disabledLabel;
     if (isEndpoint) {
       disabledLabel = '请先填写服务地址';
-    } else if (isDesktop || hasEngine) {
-      disabledLabel = '请先导入模型与引擎包';
+    } else if (!hasModel) {
+      disabledLabel = '请先导入 GGUF 模型';
+    } else if (!hasEngine) {
+      // 引擎随应用内置：Windows 仅在安装不完整时缺失；Android 在不支持的设备
+      // （32 位 ARM / x86 模拟器 / 旧系统）上缺失。
+      disabledLabel = isDesktop ? '请先导入引擎包' : '当前设备不支持内置引擎';
     } else {
-      // Android：引擎随 APK 内置；没模型提示导入模型，有模型但仍无内置引擎
-      // （32 位 ARM / x86 模拟器 / 旧系统）则提示设备不支持。
-      disabledLabel = hasModel ? '当前设备不支持内置引擎' : '请先导入 GGUF 模型';
+      disabledLabel = '';
     }
 
     return Container(
@@ -533,7 +553,108 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. 模型选择
+        // 1. 引擎：两端均内置 CPU 引擎；Windows 还可导入 CUDA / Vulkan 引擎包加速
+        if (isDesktop) ...[
+          Text(
+            '本地运行引擎（llama.cpp）',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: scheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            _enginePacks.isEmpty
+                ? '未找到引擎包'
+                : '当前使用：${_activeEngine?.displayName ?? _enginePacks.first.displayName}',
+            style: TextStyle(
+              fontSize: 12,
+              height: 1.45,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _importingEngine ? null : _importLlamaEngine,
+                icon: _importingEngine
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.archive_outlined, size: 16),
+                label: Text(_importingEngine ? '解压中…' : '导入引擎包'),
+              ),
+              TextButton.icon(
+                onPressed: () => NativeFileHelper.openDirectory(
+                  LlamaEnginePackManager.instance.engineRootDir(),
+                ),
+                icon: const Icon(Icons.folder_open_outlined, size: 16),
+                label: const Text('引擎目录'),
+              ),
+            ],
+          ),
+          if (_enginePacks.any((p) => p.supportsGpu))
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              secondary: Icon(
+                Icons.developer_board_off_rounded,
+                color: scheme.primary,
+              ),
+              title: const Text(
+                '强制使用 CPU 推理',
+                style: TextStyle(fontSize: 12.5),
+              ),
+              value: aiLocalForceCpu.value,
+              onChanged: (val) {
+                setAiLocalForceCpu(val);
+              },
+            ),
+        ] else if (Platform.isAndroid)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                hasEngine
+                    ? Icons.smartphone_rounded
+                    : Icons.warning_amber_rounded,
+                size: 16,
+                color: hasEngine ? scheme.primary : scheme.error,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hasEngine
+                      ? '当前使用：内置 ARM64 翻译引擎（$kBundledLlamaEngineVersion）'
+                      : '当前设备不支持内置翻译引擎（仅 64 位 ARM、Android 9 及以上）；'
+                            '请切换为「连接已有服务」。',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
+          Text(
+            '自动拉起仅支持 Windows 桌面端与 Android ARM64，请切换为「连接已有服务」。',
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.5,
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        const SizedBox(height: 12),
+
+        // 2. 模型选择
         Text(
           '翻译模型（GGUF）',
           style: TextStyle(
@@ -618,103 +739,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-
-        // 2. 引擎：Windows 需用户导入 llama.cpp 引擎包；Android 引擎随 APK 内置
-        if (isDesktop) ...[
-          Text(
-            '本地运行引擎（llama.cpp）',
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w600,
-              color: scheme.onSurface,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            hasEngine
-                ? '已安装：${_enginePacks.map((p) => p.displayName).join('、')}'
-                : '未安装引擎包',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.45,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              OutlinedButton.icon(
-                onPressed: _importingEngine ? null : _importLlamaEngine,
-                icon: _importingEngine
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.archive_outlined, size: 16),
-                label: Text(_importingEngine ? '解压中…' : '导入引擎包'),
-              ),
-              TextButton.icon(
-                onPressed: () => NativeFileHelper.openDirectory(
-                  LlamaEnginePackManager.instance.engineRootDir(),
-                ),
-                icon: const Icon(Icons.folder_open_outlined, size: 16),
-                label: const Text('引擎目录'),
-              ),
-            ],
-          ),
-          if (hasEngine)
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              title: const Text(
-                '强制使用 CPU 推理',
-                style: TextStyle(fontSize: 12.5),
-              ),
-              value: aiLocalForceCpu.value,
-              onChanged: (val) {
-                setAiLocalForceCpu(val ?? false);
-              },
-            ),
-        ] else if (Platform.isAndroid)
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                hasEngine
-                    ? Icons.smartphone_rounded
-                    : Icons.warning_amber_rounded,
-                size: 16,
-                color: hasEngine ? scheme.primary : scheme.error,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  hasEngine
-                      ? '已内置 ARM64 翻译引擎，无需导入引擎包'
-                      : '当前设备不支持内置翻译引擎（仅 64 位 ARM、Android 9 及以上）；'
-                            '请切换为「连接已有服务」。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.5,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          )
-        else
-          Text(
-            '自动拉起仅支持 Windows 桌面端与 Android ARM64，请切换为「连接已有服务」。',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
       ],
     );
   }
@@ -819,7 +843,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
 
   Future<void> _importLlamaEngine() async {
     final picked = await FilePicker.pickFile(
-      dialogTitle: '选择 llama.cpp Windows 引擎包（zip）',
+      dialogTitle: '选择 llama.cpp Windows 引擎包（zip，可选 GPU 加速）',
       type: FileType.custom,
       allowedExtensions: ['zip'],
     );

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../subtitle/engine_pack.dart';
+import '../subtitle/translation/llama_engine_pack.dart';
 import 'download_source_card.dart';
 
 /// 使用帮助：集中收纳设置页各项功能的说明文字与资源下载指引。
@@ -386,7 +388,7 @@ const List<_HelpSection> _sections = [
             '模型文件不随安装包提供，需自行下载 ggml-*.bin 后，在设置页点「导入模型」导入，只需导入要用的那一个。'
             '已导入的模型可在「浏览全部模型」中查看、选用或删除。',
         points: [
-          '下载位置：whisper.cpp 官方 Hugging Face 仓库 ggerganov/whisper.cpp，按「浏览全部模型」中的文件名下载对应的 ggml-*.bin 文件。',
+          '下载位置：whisper.cpp 官方 Hugging Face 仓库 ggerganov/whisper.cpp，按「浏览全部模型」中的文件名下载对应的 ggml-*.bin 文件；官方模型清单与说明见 GitHub 仓库的 models 目录。',
           'Windows 推荐 Large v3 Turbo 或 Medium，配置较低选 Small；Android 推荐 Base，极速选 Tiny，手机算力有限不建议使用更高级别。',
           '纯英文视频选「.en」专用版，同档位更快更准；q5 / q8 量化版占用内存更小、速度稍快。',
           'ggml-*-encoder.mlmodelc.zip 是 Apple 平台（macOS / iOS）的 Core ML 加速包，Windows 与 Android 都用不到，无需下载。',
@@ -399,7 +401,7 @@ const List<_HelpSection> _sections = [
             '模型决定「准不准」，引擎包只决定「快不快」。不装引擎包也能正常识别（内置 CPU 引擎）；'
             '导入 whisper.cpp 官方预编译包后，可用 NVIDIA 显卡（CUDA）或 CPU 加速库提速。',
         points: [
-          '下载位置：whisper.cpp 官方 GitHub Releases，按「浏览全部引擎」表格中的同名 zip 下载后，用「导入引擎」导入。',
+          '下载位置：whisper.cpp 官方 GitHub Tags（b 开头的滚动标签，如 b5907），按「浏览全部引擎」表格中的同名 zip 下载后，用「导入引擎」导入。',
           '纯 CPU 机器可选 whisper-blas-bin-x64.zip（CPU + OpenBLAS）；NVIDIA 显卡按驱动新旧选 CUDA 12.4 或 CUDA 11.8 版本。',
           '同类型有多个引擎包时，默认使用最近导入的那个；不需要的包可在「引擎目录」中删除。',
           '导入 CUDA 引擎包前请确认显卡驱动较新；识别报错时可打开「强制使用 CPU 识别」排查，无需删除引擎包。',
@@ -412,7 +414,8 @@ const List<_HelpSection> _sections = [
       ),
       _HelpEntry(
         title: '移动端说明',
-        body: '移动端采用内置 CPU 识别引擎，无需额外导入引擎包；导入语音模型后即可使用，识别线程数锁定为「自动」。',
+        body:
+            '移动端采用$kBundledAsrEngineLabel，无需额外导入引擎包；导入语音模型后即可使用，识别线程数锁定为「自动」。',
       ),
     ],
   ),
@@ -425,21 +428,22 @@ const List<_HelpSection> _sections = [
       _HelpEntry(
         title: '本地模型 · 导入模型自动运行',
         body:
-            '完全离线、无需 API 密钥。Windows 桌面端需导入模型与 llama.cpp 引擎包；'
-            'Android（64 位 ARM、Android 9 及以上）已内置翻译引擎，只需导入 GGUF 模型。'
+            '完全离线、无需 API 密钥。Windows 与 Android（64 位 ARM、Android 9 及以上）'
+            '均已内置 CPU 翻译引擎（$kBundledLlamaEngineVersion），只需导入 GGUF 模型。'
             '应用按需自动启动 llama-server 并加载模型，闲置 3 分钟自动关闭。',
         points: [
           '模型获取：ModelScope 搜索 Tencent-Hunyuan/Hy-MT3-1.8B-GGUF（推荐 Q4_K_M 约 1.2GB，更轻快；'
               'Q8_0 近无损约 1.8GB，8GB 及以上内存机型更稳），下载后用「导入 GGUF 模型」导入。',
-          'Windows 引擎包：llama.cpp 官方 GitHub Releases 的 Pre-releases（b 开头的滚动标签，如 b13683）中下载 '
-              'llama-bXXXXX-bin-win-cpu-x64.zip（26MB，纯 CPU）或 llama-bXXXXX-bin-win-vulkan-x64.zip（30MB，显卡加速）。'
-              'v1.x 正式版只含源码与 nightly-tag.txt，没有二进制包。',
-          'Windows 下载 zip 后用「导入引擎包」导入；GPU 引擎包驱动异常时可勾选「强制使用 CPU 推理」（加 -ngl 0 回退 CPU）。',
+          'Windows 端已内置纯 CPU 引擎，导入 GGUF 模型即可使用；内置引擎包含多档 CPU 后端，常见 x64 电脑会自动择优。'
+              '如需显卡加速，可到 llama.cpp 官方 GitHub Tags（b 开头的滚动标签，如 b13710）中下载 '
+              'llama-bXXXXX-bin-win-vulkan-x64.zip（约 30MB）或 CUDA 版本，再用「导入引擎包」导入；'
+              'v1.x 正式版标签只含源码与 nightly-tag.txt，没有二进制包。',
+          '导入的 GPU 引擎包驱动异常时，可勾选「强制使用 CPU 推理」（加 -ngl 0 回退内置 CPU 引擎），无需删除引擎包。',
           'Android 端无需导入引擎包（引擎随应用提供，仅 64 位 ARM 设备支持）；32 位 ARM、x86 模拟器或 Android 8 及以下系统请改用「连接已有服务」。',
         ],
         sources: [
           DownloadSourceLink(name: 'ModelScope', url: kHyMt3ModelSourceUrl),
-          DownloadSourceLink(name: 'GitHub Releases', url: kLlamaCppSourceUrl),
+          DownloadSourceLink(name: 'GitHub Tags', url: kLlamaCppSourceUrl),
         ],
       ),
       _HelpEntry(

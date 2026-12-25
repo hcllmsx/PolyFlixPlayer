@@ -2,9 +2,10 @@
 
 ## v26.12.25
 
-- 新增：本地离线字幕翻译，「本地模型」下分「导入模型自动运行」与「连接已有服务」两种方式：前者支持导入腾讯混元 Hy-MT3-1.8B-GGUF 等 GGUF 模型与 llama.cpp 官方引擎包，Windows 端按需自动拉起 `llama-server` 并加载内置对话模板；Android 端（Android 9 及以上、64 位 ARM，纯 CPU 推理）已内置 llama.cpp 引擎，导入 GGUF 模型即可使用，无需额外导入引擎包；后者直接连接自行启动的 OpenAI 兼容服务（移动端可经局域网使用）。完全离线、无需 API 密钥
+- 新增：本地离线字幕翻译，「本地模型」下分「导入模型自动运行」与「连接已有服务」两种方式：前者支持导入腾讯混元 Hy-MT3-1.8B-GGUF 等 GGUF 模型，Windows 与 Android 端均已内置 llama.cpp CPU 翻译引擎（`llama-b13710`），导入模型即可使用、无需额外下载引擎包；Windows 端仍可另导入 CUDA / Vulkan 引擎包获得 GPU 加速，Android 端支持 64 位 ARM、Android 9 及以上（纯 CPU 推理）。应用按需自动拉起 `llama-server` 并加载内置对话模板，闲置 3 分钟自动关闭。后者直接连接自行启动的 OpenAI 兼容服务（移动端可经局域网使用）。完全离线、无需 API 密钥
 - 新增：设置页新增全屏「帮助」页，集中收纳各选项的使用说明与模型/引擎下载指引；设置页移除各选项下的冗余说明文字，仅保留开关与必要的状态反馈，顶部与「关于」卡片新增帮助入口
-- 优化：AI 语音字幕的模型对照表与识别引擎对照表移除已失效的网盘链接，改为在页面内标注官方下载来源（模型：Hugging Face `ggerganov/whisper.cpp`；识别引擎：GitHub Releases `ggml-org/whisper.cpp`；本地翻译模型：ModelScope `Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`；本地翻译引擎：GitHub Releases `ggml-org/llama.cpp`），支持一键打开或复制链接，下载方式同步写入帮助页与 README
+- 优化：AI 语音字幕的模型对照表与识别引擎对照表移除已失效的网盘链接，改为在页面内标注官方下载来源（模型：Hugging Face `ggerganov/whisper.cpp`（清单见 GitHub `ggml-org/whisper.cpp/models`）；识别引擎：GitHub Tags `ggml-org/whisper.cpp`；本地翻译模型：ModelScope `Tencent-Hunyuan/Hy-MT3-1.8B-GGUF`；本地翻译引擎：GitHub Tags `ggml-org/llama.cpp`），支持一键打开或复制链接，下载方式同步写入帮助页与 README
+- 优化：界面展示内置引擎的版本号——内置识别引擎标注 `whisper.cpp v1.9.6 · b5907`（源码取自 b5907 标签，对应 v1.9.6），内置翻译引擎标注 `llama-b13710`（Windows 为「内置 CPU 翻译引擎」，Android 为「内置 ARM64 翻译引擎」；见设置页、AI 面板、引擎对照表与帮助页）
 - 修复：切换翻译引擎方式时「使用中...」状态沿用旧配置的问题，以及本地配置未就绪时按钮文案不明确的问题
 - 重要：Android 版自本版本起改用正式发布签名。此前的版本使用调试签名，无法直接覆盖安装，升级前请先卸载旧版本再重新安装（卸载会清空应用内的数据）
 - 新增：接入作者 QQ 频道社区（频道号 `pd95909710`），关于页提供社区二维码、频道号点击复制与邀请链接，设置页入口同步调整为 QQ 频道社区

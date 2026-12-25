@@ -382,7 +382,7 @@ class SubtitleGenerator {
     }
 
     // ---- 路径 2：内置插件（FFI / 纯 CPU） ----
-    lastEngineLabel = '内置 CPU 引擎';
+    lastEngineLabel = kBundledAsrEngineLabel;
     final String dllName;
     if (Platform.isAndroid) {
       dllName = 'libwhisper.so';

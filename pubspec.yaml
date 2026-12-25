@@ -64,7 +64,7 @@ dependencies:
 # 版本与支持离线构建。有本地改动的文件内用【本仓库补丁】标注，升级上游版本时
 # 记得一并移植。
 #
-#  whisper_ggml   （third_party/whisper_ggml，2026-12 升至 2.14.1 / whisper.cpp v1.9.5）
+#  whisper_ggml   （third_party/whisper_ggml，2026-12 升至 2.14.1 / whisper.cpp v1.9.6（b5907））
 #    * 2.14.1 上游已自带 compileSdk 36、ffmpeg_kit ^3.4.2 与 crypto 依赖，
 #      2.6.0 时代的两个本地补丁（compileSdk 34 -> 36、ffmpeg_kit ^2.1.0 -> ^3.6.2）
 #      已被上游吸收，本地不再有补丁改动。继续以 path 形式 vendor 只为锁定

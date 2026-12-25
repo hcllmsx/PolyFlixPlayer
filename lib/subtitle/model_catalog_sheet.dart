@@ -181,7 +181,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
                 const DownloadSourceCard(
                   title: '模型下载来源',
                   message:
-                      '请到 whisper.cpp 官方 Hugging Face 仓库，'
+                      '请到 whisper.cpp 官方 Hugging Face 仓库（模型清单可参考 GitHub models 目录），'
                       '按表中文件名下载对应的 ggml-*.bin（只需下载要用的那个），'
                       '再用设置页的「导入模型」导入。',
                   links: kWhisperModelSourceLinks,
@@ -671,7 +671,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
           const SizedBox(height: 8),
           Text(
             '请到「设置 → AI 语音字幕 → 浏览全部模型」查看型号对照表，'
-            '按文件名从 Hugging Face 官方仓库下载后用同页的「导入模型」导入。',
+            '按文件名从 whisper.cpp 官方模型仓库（Hugging Face）下载后用同页的「导入模型」导入。',
             style: TextStyle(
               fontSize: 12,
               height: 1.6,
