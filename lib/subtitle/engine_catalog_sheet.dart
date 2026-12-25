@@ -1,7 +1,7 @@
 /// 全部识别引擎对照表（介绍表格 + 当前使用状态）。
 ///
 /// 引擎包 = whisper.cpp 官方发布的预编译二进制（zip）。应用**不内置下载**，
-/// 用户按表格选好包 → 去网盘下载同名 zip → 用设置页的「导入引擎」导入。
+/// 用户按表格选好包 → 到官方 GitHub Releases 下载同名 zip → 用设置页的「导入引擎」导入。
 ///
 /// 为什么需要引擎包：内置插件是纯 CPU 构建，装上 CUDA / OpenCL 等引擎包后
 /// 才能用 GPU 加速（详见 README 的「AI 语音识别：性能与硬件」）。
@@ -11,11 +11,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../settings/app_settings.dart';
+import '../settings/download_source_card.dart';
 import '../utils/app_toast.dart';
 import '../utils/platform_utils.dart';
-import 'download_links.dart';
 import 'engine_pack.dart';
-import 'netdisk_links_card.dart';
 
 /// 引擎包分组（键值用于把条目归到对应的小标题下）。
 enum EngineGroup {
@@ -240,10 +239,14 @@ class _EngineCatalogSheetState extends State<EngineCatalogSheet> {
               shrinkWrap: true,
               children: [
                 _statusCard(scheme),
-                // 网盘入口：夸克 / 百度各一份，可复制也可直接打开
-                const NetdiskLinksCard(
-                  title: '引擎包网盘（whisper.cpp 官方 zip）',
-                  links: kEngineNetdiskLinks,
+                // 下载来源：引导到 whisper.cpp 官方 GitHub Releases
+                const DownloadSourceCard(
+                  title: '引擎包下载来源',
+                  message:
+                      '请到 whisper.cpp 官方 GitHub Releases 页面，'
+                      '找到对应版本（如 b5130）并下载与下表同名的 zip 压缩包，'
+                      '再用设置页的「导入引擎」导入。',
+                  links: kWhisperEngineSourceLinks,
                 ),
                 _columnHeader(scheme),
                 for (final group in EngineGroup.values) ...[

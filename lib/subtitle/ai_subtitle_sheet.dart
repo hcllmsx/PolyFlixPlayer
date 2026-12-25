@@ -522,7 +522,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
       AppToast.show(
         context,
         '所选模型 $_selectedModel 尚未导入：请在设置页「浏览全部模型」里按文件名对照，'
-        '从网盘下载后用「导入模型」导入',
+        '从 Hugging Face 官方仓库下载后用「导入模型」导入（详见设置 → 使用帮助）',
         isError: true,
       );
       return;

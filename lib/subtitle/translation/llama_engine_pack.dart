@@ -1,14 +1,21 @@
 /// 本地翻译引擎包（llama.cpp 官方预编译二进制）的定位与导入。
 ///
-/// 与 Whisper 的「引擎包」模式一致：把 llama.cpp 官方 Windows 预编译 zip
-/// （含 `llama-server.exe` 与 `ggml-*.dll`）解压到
-/// `%LOCALAPPDATA%\PolyFlixPlayer\engine\translation\` 即可。
-/// 应用启动时按需拉起 `llama-server.exe`，无需用户手动敲命令行。
+/// 与 Whisper 的「引擎包」模式一致：
+///  - Windows：把 llama.cpp 官方预编译 zip（含 `llama-server.exe` 与 `ggml-*.dll`）
+///    解压到 `%LOCALAPPDATA%\PolyFlixPlayer\engine\translation\` 即可，应用启动时
+///    按需拉起 `llama-server.exe`，无需用户手动敲命令行；
+///  - Android（64 位 ARM、Android 9+）：官方 `llama-bXXXXX-bin-android-arm64.tar.gz`
+///    里的 `llama-server` 与相关 `.so`（已 strip）作为 jniLibs 随 APK 分发，安装后
+///    位于 `nativeLibraryDir`（Android 10+ 只允许执行这个目录下的二进制）。
+///    因此 Android 端无需导入引擎包，用户只需导入 GGUF 模型。
 ///
-/// 目录约定：
+/// Windows 目录约定：
 ///   engine\translation\cpu\llama-server.exe      纯 CPU 包（约 26 MB）
 ///   engine\translation\vulkan\llama-server.exe   Vulkan GPU 包（约 30 MB）
 ///   engine\translation\cuda\llama-server.exe     CUDA GPU 包（约 220~370 MB）
+///
+/// Android 的 `llama-server` 在 jniLibs 里必须命名为 `libllama_server.so`，
+/// 依赖库（libllama.so / libggml.so / libggml-cpu-android_*.so 等）同目录分发。
 ///
 /// 开发期可用环境变量 `POLYFLIX_LLAMA_ENGINE_DIR` 覆盖引擎目录。
 library;
@@ -16,6 +23,7 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import '../../utils/native_file_helper.dart';
 import '../engine_pack.dart';
 
 /// 本地翻译引擎包类型。
@@ -25,10 +33,10 @@ enum LlamaEngineKind {
   vulkan;
 
   String get label => switch (this) {
-        LlamaEngineKind.cpu => 'CPU',
-        LlamaEngineKind.cuda => 'CUDA',
-        LlamaEngineKind.vulkan => 'Vulkan',
-      };
+    LlamaEngineKind.cpu => 'CPU',
+    LlamaEngineKind.cuda => 'CUDA',
+    LlamaEngineKind.vulkan => 'Vulkan',
+  };
 
   String get dirName => name;
 }
@@ -39,15 +47,19 @@ class LlamaEnginePack {
     required this.exePath,
     required this.dirPath,
     required this.kind,
+    this.bundled = false,
   });
 
   final String exePath;
   final String dirPath;
   final LlamaEngineKind kind;
 
-  String get displayName => '${kind.label} 翻译引擎包';
+  /// 是否为随 APK 内置的引擎（Android 端，位于 nativeLibraryDir）。
+  final bool bundled;
 
-  bool get supportsGpu => kind != LlamaEngineKind.cpu;
+  String get displayName => bundled ? '内置 ARM64 翻译引擎' : '${kind.label} 翻译引擎包';
+
+  bool get supportsGpu => !bundled && kind != LlamaEngineKind.cpu;
 }
 
 /// 导入本地翻译引擎包的结果。
@@ -70,6 +82,12 @@ class LlamaEnginePackManager {
 
   static const int _maxScanDepth = 3;
 
+  /// Android 内置引擎的可执行文件名（由 llama.cpp 官方 `llama-server` 改名而来）。
+  static const String androidBundledExeName = 'libllama_server.so';
+
+  /// llama.cpp 官方 Android 预编译包按 API 28 构建，低版本系统无法加载。
+  static const int androidBundledMinSdk = 28;
+
   /// 引擎包根目录。
   Directory engineRootDir() {
     final override = Platform.environment['POLYFLIX_LLAMA_ENGINE_DIR'];
@@ -91,8 +109,16 @@ class LlamaEnginePackManager {
     );
   }
 
-  /// 扫描所有已安装的 llama-server 引擎包。
+  /// 扫描所有可用的 llama-server 引擎包。
+  ///
+  /// Android：返回 APK 内置的 ARM64 引擎（不存在或系统低于 Android 9 时为空）；
+  /// Windows：扫描已导入的官方预编译引擎包。
   Future<List<LlamaEnginePack>> resolveAll() async {
+    if (Platform.isAndroid) {
+      final bundled = await _resolveBundledAndroidPack();
+      return bundled == null ? const [] : [bundled];
+    }
+
     final root = engineRootDir();
     if (!root.existsSync()) return const [];
 
@@ -102,13 +128,34 @@ class LlamaEnginePackManager {
       final dir = File(exe).parent;
       final key = dir.path.toLowerCase();
       if (!seen.add(key)) continue;
-      packs.add(LlamaEnginePack(
-        exePath: exe,
-        dirPath: dir.path,
-        kind: _detectKind(dir),
-      ));
+      packs.add(
+        LlamaEnginePack(
+          exePath: exe,
+          dirPath: dir.path,
+          kind: _detectKind(dir),
+        ),
+      );
     }
     return packs;
+  }
+
+  /// 定位 Android 随 APK 内置的翻译引擎；不可用时返回 null。
+  Future<LlamaEnginePack?> _resolveBundledAndroidPack() async {
+    if (!Platform.isAndroid) return null;
+    final info = await NativeFileHelper.bundledEngineInfo();
+    if (info == null) return null;
+    final sdkInt = info['sdkInt'];
+    if (sdkInt is! int || sdkInt < androidBundledMinSdk) return null;
+    final dir = info['nativeLibraryDir'];
+    if (dir is! String || dir.isEmpty) return null;
+    final exePath = '$dir${Platform.pathSeparator}$androidBundledExeName';
+    if (!File(exePath).existsSync()) return null;
+    return LlamaEnginePack(
+      exePath: exePath,
+      dirPath: dir,
+      kind: LlamaEngineKind.cpu,
+      bundled: true,
+    );
   }
 
   /// 按 GPU 能力挑选引擎包：CUDA > Vulkan > CPU。
@@ -132,6 +179,12 @@ class LlamaEnginePackManager {
     String zipPath, {
     void Function(int writtenBytes)? onProgress,
   }) async {
+    if (!Platform.isWindows) {
+      return const LlamaEngineImportResult(
+        success: false,
+        message: 'Android 端已内置 ARM64 翻译引擎，无需导入引擎包；导入 GGUF 模型即可使用',
+      );
+    }
     final root = engineRootDir();
     final sep = Platform.pathSeparator;
     final staging = Directory(
@@ -177,10 +230,7 @@ class LlamaEnginePackManager {
       );
       if (error != null) {
         cleanup();
-        return LlamaEngineImportResult(
-          success: false,
-          message: '解压失败：$error',
-        );
+        return LlamaEngineImportResult(success: false, message: '解压失败：$error');
       }
 
       final exeList = _findExecutables(staging, 'llama-server.exe');

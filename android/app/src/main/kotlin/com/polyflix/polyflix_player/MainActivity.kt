@@ -127,6 +127,18 @@ class MainActivity : FlutterActivity() {
                     modelsDir.deleteRecursivelySafe()
                     result.success(before)
                 }
+                "getBundledEngineInfo" -> {
+                    // Android 端 llama.cpp 翻译引擎（libllama_server.so 等）随 APK 的
+                    // jniLibs 分发，安装时解压到 nativeLibraryDir；Android 10+ 只允许
+                    // 执行该目录下的文件，所以这里把路径和系统版本一起交给 Dart。
+                    result.success(
+                        mapOf(
+                            "nativeLibraryDir" to (applicationInfo.nativeLibraryDir ?: ""),
+                            "sdkInt" to Build.VERSION.SDK_INT,
+                            "supportedAbis" to Build.SUPPORTED_ABIS.toList()
+                        )
+                    )
+                }
                 "getDeviceCapabilities" -> {
                     val runtime = Runtime.getRuntime()
                     val totalMemMB = runtime.maxMemory() / (1024 * 1024)

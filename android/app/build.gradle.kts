@@ -56,6 +56,15 @@ android {
             signingConfig = signingConfigs.getByName("release")
         }
     }
+
+    packaging {
+        jniLibs {
+            // 内置的 llama.cpp 翻译引擎（jniLibs/arm64-v8a/libllama_server.so 及依赖 .so）
+            // 必须解压成真实文件放进 nativeLibraryDir 才能被 Process 启动——Android 10+
+            // 禁止执行应用数据目录里的二进制，只有原生库目录可执行。
+            useLegacyPackaging = true
+        }
+    }
 }
 
 // 发布构建必须带正式签名：缺 keys 时直接拦下，避免悄悄回退成 debug 签名出包。

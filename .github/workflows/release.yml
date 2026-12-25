@@ -58,10 +58,6 @@ jobs:
             "  <img src=`"https://raw.githubusercontent.com/$repo/main/docs/media/qr-quark-PolyFlixPlayer.svg`" width=`"180`" alt=`"夸克网盘下载二维码（Windows 版）`" />",
             '  &nbsp;&nbsp;',
             "  <img src=`"https://raw.githubusercontent.com/$repo/main/docs/media/qr-quark-PolyFlixPlayer-Android.svg`" width=`"180`" alt=`"夸克网盘下载二维码（Android 版）`" />",
-            '  &nbsp;&nbsp;',
-            "  <img src=`"https://raw.githubusercontent.com/$repo/main/docs/media/qr-quark-PolyFlixPlayer-ggml.svg`" width=`"180`" alt=`"夸克网盘下载二维码（AI 语音模型 ggml）`" />",
-            '  &nbsp;&nbsp;',
-            "  <img src=`"https://raw.githubusercontent.com/$repo/main/docs/media/qr-quark-PolyFlixPlayer-whisper_cpp.svg`" width=`"180`" alt=`"夸克网盘下载二维码（识别引擎 whisper.cpp）`" />",
             '</p>'
           )
           $finalNotes = $bodyLines -join [Environment]::NewLine

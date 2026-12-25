@@ -19,6 +19,7 @@ import '../utils/native_file_helper.dart';
 import '../utils/platform_utils.dart';
 import 'about_page.dart';
 import 'app_settings.dart';
+import 'help_page.dart';
 import 'translation_settings_card.dart';
 import 'update_service.dart';
 
@@ -120,10 +121,7 @@ class _SettingsPageState extends State<SettingsPage> {
       await _refreshModels();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          buildSnackBar(
-            context,
-            content: Text('已删除模型 ${model.displayName}'),
-          ),
+          buildSnackBar(context, content: Text('已删除模型 ${model.displayName}')),
         );
       }
     }
@@ -190,9 +188,8 @@ class _SettingsPageState extends State<SettingsPage> {
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          buildSnackBar(context, content: Text('打开链接失败: $e')),
-        );
+        ScaffoldMessenger.of(context)
+            .showSnackBar(buildSnackBar(context, content: Text('打开链接失败: $e')));
       }
     }
   }
@@ -214,14 +211,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 const Text(
                   '应用外观',
                   style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '选择你偏好的界面色彩模式。',
-                  style: TextStyle(
-                    color: scheme.onSurfaceVariant,
-                    fontSize: 13,
-                  ),
                 ),
                 const SizedBox(height: 14),
                 ListenableBuilder(
@@ -276,10 +265,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 SwitchListTile(
                   secondary: Icon(Icons.history_rounded, color: scheme.primary),
                   title: const Text('记录播放进度'),
-                  subtitle: const Text(
-                    '退出时记住看到哪儿，下次打开同一个视频继续播放；'
-                    '播放列表卡片上会显示上次看到的位置。',
-                  ),
                   value: resumePlaybackEnabled.value,
                   onChanged: (value) => setResumePlaybackEnabled(value),
                 ),
@@ -292,7 +277,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       color: scheme.primary,
                     ),
                     title: const Text('短片不记进度'),
-                    subtitle: const Text('短于这个长度的视频不记播放进度。'),
                     trailing: DropdownButton<int>(
                       value: resumeMinVideoSeconds.value,
                       focusColor: Colors.transparent,
@@ -321,7 +305,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       color: scheme.primary,
                     ),
                     title: const Text('窗口适应视频比例'),
-                    subtitle: const Text('打开视频后把播放窗口调整成该视频的画面比例，尽量减少黑边。'),
                     value: fitWindowToVideo.value,
                     onChanged: (value) => setFitWindowToVideo(value),
                   ),
@@ -334,11 +317,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       color: scheme.primary,
                     ),
                     title: const Text('返回首页的方向'),
-                    subtitle: const Text(
-                      '「跟随系统」按手机方向自动横竖屏；'
-                      '「强制竖屏」回到首页始终竖屏。'
-                      '播放页仍按视频自动转屏。',
-                    ),
                     trailing: DropdownButton<String>(
                       value: homeOrientationMode.value,
                       focusColor: Colors.transparent,
@@ -382,7 +360,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 builder: (context, _) {
                   final hasActiveTask = AiTaskManager.instance.hasActiveTasks;
                   final isUnsupported =
-                      _deviceCaps != null && !_deviceCaps!.meetsMinimumRequirements;
+                      _deviceCaps != null &&
+                      !_deviceCaps!.meetsMinimumRequirements;
                   return SwitchListTile(
                     secondary: Icon(
                       Icons.auto_awesome_rounded,
@@ -391,15 +370,13 @@ class _SettingsPageState extends State<SettingsPage> {
                           : scheme.primary,
                     ),
                     title: const Text('启用 AI 字幕识别'),
-                    subtitle: Text(
-                      isUnsupported
-                          ? '当前设备不支持此功能。'
-                          : (hasActiveTask
+                    subtitle: isUnsupported
+                        ? const Text('当前设备不支持此功能。')
+                        : (hasActiveTask
                               // 识别中途关掉总开关会让任务处于"完成了但功能已关"的
                               // 半截状态，所以任务结束前不允许关闭。
-                              ? '有识别任务正在进行，任务结束前无法关闭。'
-                              : '自动识别音频并生成字幕。'),
-                    ),
+                              ? const Text('有识别任务正在进行，任务结束前无法关闭。')
+                              : null),
                     value: !isUnsupported && aiSubtitleEnabled.value,
                     onChanged: (hasActiveTask || isUnsupported)
                         ? null
@@ -413,7 +390,8 @@ class _SettingsPageState extends State<SettingsPage> {
                 listenable: aiSubtitleEnabled,
                 builder: (context, _) {
                   final isUnsupported =
-                      _deviceCaps != null && !_deviceCaps!.meetsMinimumRequirements;
+                      _deviceCaps != null &&
+                      !_deviceCaps!.meetsMinimumRequirements;
                   if (isUnsupported || !aiSubtitleEnabled.value) {
                     return const SizedBox.shrink();
                   }
@@ -451,11 +429,9 @@ class _SettingsPageState extends State<SettingsPage> {
                         Padding(
                           padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                           child: Text(
-                            '尚未导入任何模型。点「浏览全部模型」看对照表 → 按文件名去网盘下载 → '
-                            '回到这里点「导入模型」。只需导入你要用的那一个。',
+                            '尚未导入任何模型',
                             style: TextStyle(
                               fontSize: 12,
-                              height: 1.5,
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
@@ -520,15 +496,6 @@ class _SettingsPageState extends State<SettingsPage> {
                               color: scheme.onSurfaceVariant,
                             ),
                           ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '主要清理 AI 识别产生的临时音频与临时转存文件。已生成的字幕、已下载的模型及播放记录将完整保留，不受影响。',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              height: 1.4,
-                              color: scheme.onSurfaceVariant.withValues(alpha: .75),
-                            ),
-                          ),
                         ],
                       ),
                     ),
@@ -574,6 +541,16 @@ class _SettingsPageState extends State<SettingsPage> {
           clipBehavior: Clip.antiAlias,
           child: Column(
             children: [
+              ListTile(
+                leading: Icon(
+                  Icons.help_outline_rounded,
+                  color: scheme.primary,
+                ),
+                title: const Text('使用帮助'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _openHelp,
+              ),
+              const Divider(height: 1, indent: 56),
               ListTile(
                 leading: Icon(
                   Icons.info_outline_rounded,
@@ -639,6 +616,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
                 ),
                 const Spacer(),
+                IconButton(
+                  icon: const Icon(Icons.help_outline_rounded),
+                  tooltip: '帮助',
+                  onPressed: _openHelp,
+                ),
                 if (widget.onClose != null)
                   IconButton(
                     icon: const Icon(Icons.close_rounded, size: 20),
@@ -654,9 +636,24 @@ class _SettingsPageState extends State<SettingsPage> {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('设置')),
+      appBar: AppBar(
+        title: const Text('设置'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline_rounded),
+            tooltip: '帮助',
+            onPressed: _openHelp,
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: body,
     );
+  }
+
+  void _openHelp() {
+    Navigator.of(context)
+        .push(MaterialPageRoute(builder: (_) => const HelpPage()));
   }
 
   /// 识别引擎与性能设置。
@@ -741,17 +738,6 @@ class _SettingsPageState extends State<SettingsPage> {
                       color: scheme.onSurfaceVariant,
                     ),
                   ),
-                  if (_engineHintText() != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _engineHintText()!,
-                      style: TextStyle(
-                        fontSize: 12,
-                        height: 1.5,
-                        color: scheme.onSurfaceVariant.withValues(alpha: .72),
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -784,16 +770,11 @@ class _SettingsPageState extends State<SettingsPage> {
                   color: scheme.primary,
                 ),
                 title: const Text('强制使用 CPU 识别'),
-                subtitle: const Text('显卡驱动异常或识别报错时打开，无需删除引擎包。'),
               ),
             if (isDesktopPlatform) ...[
               const Divider(height: 1, indent: 16, endIndent: 16),
 
               // ---------- 识别线程数 ----------
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-                child: _cardSectionTitle('识别线程数'),
-              ),
               ListenableBuilder(
                 listenable: aiAsrThreadCount,
                 builder: (context, _) {
@@ -801,55 +782,38 @@ class _SettingsPageState extends State<SettingsPage> {
                       ? aiAsrThreadCount.value
                       : 0;
                   return Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                    child: Row(
                       children: [
-                        Text(
-                          gpuActive
-                              ? '当前使用 GPU 引擎包加速，线程数不生效。'
-                              : '仅 CPU 识别时生效：本机 $cores 逻辑核心，'
-                                    '「自动」取核心数一半并限制在 4~12。',
-                          style: TextStyle(
-                            fontSize: 12,
-                            height: 1.45,
-                            color: scheme.onSurfaceVariant,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            DropdownButton<int>(
-                              value: current,
-                              underline: const SizedBox.shrink(),
-                              // Material 3 下 DropdownButton 聚焦时会用 focusColor 填充底色，
-                              // 选完一项后那块灰底会一直留着，这里显式关掉。
-                              focusColor: Colors.transparent,
-                              // GPU 加速时线程数不起作用，置灰不可选
-                              onChanged: gpuActive
-                                  ? null
-                                  : (v) {
-                                      if (v != null) setAiAsrThreadCount(v);
-                                    },
-                              items: [
-                                for (final v in options)
-                                  DropdownMenuItem<int>(
-                                    value: v,
-                                    child: Text(
-                                      v == 0 ? '自动' : '$v 线程',
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: gpuActive
-                                            ? scheme.onSurface.withValues(
-                                                alpha: .38,
-                                              )
-                                            : null,
-                                      ),
-                                    ),
+                        Expanded(child: _cardSectionTitle('识别线程数')),
+                        DropdownButton<int>(
+                          value: current,
+                          underline: const SizedBox.shrink(),
+                          // Material 3 下 DropdownButton 聚焦时会用 focusColor 填充底色，
+                          // 选完一项后那块灰底会一直留着，这里显式关掉。
+                          focusColor: Colors.transparent,
+                          // GPU 加速时线程数不起作用，置灰不可选
+                          onChanged: gpuActive
+                              ? null
+                              : (v) {
+                                  if (v != null) setAiAsrThreadCount(v);
+                                },
+                          items: [
+                            for (final v in options)
+                              DropdownMenuItem<int>(
+                                value: v,
+                                child: Text(
+                                  v == 0 ? '自动' : '$v 线程',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: gpuActive
+                                        ? scheme.onSurface.withValues(
+                                            alpha: .38,
+                                          )
+                                        : null,
                                   ),
-                              ],
-                            ),
+                                ),
+                              ),
                           ],
                         ),
                       ],
@@ -1096,23 +1060,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final extraText = extra > 0 ? '，另有 $extra 个备用包' : '';
     return '当前使用：${preferred.qualifiedName}'
         '（${gpuActive ? 'GPU 加速' : 'CPU 识别'}）$extraText';
-  }
-
-  /// 引擎状态附加提示（没有则返回 null）。
-  String? _engineHintText() {
-    if (_checkingEngine) return null;
-    if (!isDesktopPlatform) {
-      return '移动端采用内置 CPU 识别引擎，无需额外导入引擎包；导入语音模型后即可使用。\n'
-          '移动端识别线程数已锁定为“自动”。';
-    }
-    if (_enginePacks.isEmpty) {
-      return '点「浏览全部引擎」看对照表：按文件名去网盘下载官方 zip，'
-          '再用「导入引擎」导入即可启用 GPU 加速。';
-    }
-    if (_enginePacks.length > 1) {
-      return '同类型有多个引擎包时，默认使用最近导入的那个；不需要的包可直接在引擎目录里删除。';
-    }
-    return null;
   }
 
   Future<void> _openModelDirectory() async {

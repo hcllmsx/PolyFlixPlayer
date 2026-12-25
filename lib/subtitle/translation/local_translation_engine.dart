@@ -2,8 +2,9 @@
 /// Hy-MT3-1.8B-GGUF 等 GGUF 翻译模型。
 ///
 /// 两种运行方式：
-///  1. 自动拉起（默认）：在设置页导入 GGUF 模型与 llama.cpp 引擎包后，按需启动
-///     `llama-server.exe --jinja`，闲置 3 分钟自动关闭；
+///  1. 自动拉起（默认）：导入 GGUF 模型后按需启动 `llama-server`，闲置 3 分钟自动关闭。
+///     Windows 桌面端需另导入 llama.cpp 引擎包；Android（64 位 ARM、Android 9+）
+///     使用随 APK 内置的引擎，只需导入模型；
 ///  2. 自定义端点：填写已启动的兼容服务地址（如 `http://127.0.0.1:8080/v1`），
 ///     既可用桌面端自启的 llama-server，也可让手机连接电脑上跑的翻译服务。
 ///
@@ -49,8 +50,9 @@ class LocalTranslationEngine implements TranslationEngine {
   String get id => 'local';
 
   @override
-  String get displayName =>
-      normalizeEndpoint(endpoint).isEmpty ? '本地模型 · Hy-MT3 (离线)' : '本地兼容服务 (离线)';
+  String get displayName => normalizeEndpoint(endpoint).isEmpty
+      ? '本地模型 · Hy-MT3 (离线)'
+      : '本地兼容服务 (离线)';
 
   @override
   bool get isConfigured =>
@@ -59,7 +61,9 @@ class LocalTranslationEngine implements TranslationEngine {
   @override
   String? get configurationError {
     if (isConfigured) return null;
-    return '请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包，或填写本地兼容服务地址';
+    return Platform.isAndroid
+        ? '请先导入 Hy-MT3 GGUF 模型，或填写本地兼容服务地址'
+        : '请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包，或填写本地兼容服务地址';
   }
 
   @override
@@ -85,7 +89,9 @@ class LocalTranslationEngine implements TranslationEngine {
     if (texts.isEmpty) return const [];
 
     final apiEndpoint = await _resolveEndpoint();
-    final cleanInputs = texts.map((t) => t.replaceAll('\r', ' ').replaceAll('\n', ' ').trim()).toList();
+    final cleanInputs = texts
+        .map((t) => t.replaceAll('\r', ' ').replaceAll('\n', ' ').trim())
+        .toList();
 
     final prompt = buildPrompt(
       lines: cleanInputs,
@@ -168,8 +174,9 @@ class LocalTranslationEngine implements TranslationEngine {
     final external = normalizeEndpoint(endpoint);
     if (external.isNotEmpty) return external;
 
-    final modelPath =
-        await TranslationModelManager.instance.resolveModelPath(modelFile);
+    final modelPath = await TranslationModelManager.instance.resolveModelPath(
+      modelFile,
+    );
     if (modelPath == null) {
       throw TranslationException(
         '未找到已导入的本地翻译模型（$modelFile）。请在设置中导入 Hy-MT3 GGUF 模型，'
@@ -181,9 +188,12 @@ class LocalTranslationEngine implements TranslationEngine {
       allowGpu: !forceCpu,
     );
     if (pack == null) {
-      throw const TranslationException(
-        '未找到本地翻译引擎包（llama-server.exe）。请在设置中导入 llama.cpp 官方 '
-        'Windows 引擎包，或填写已启动的本地服务地址。',
+      throw TranslationException(
+        Platform.isAndroid
+            ? '未找到内置翻译引擎（仅 64 位 ARM 且 Android 9 及以上设备支持）。'
+                  '请切换为「连接已有服务」，或更换支持的设备。'
+            : '未找到本地翻译引擎包（llama-server.exe）。请在设置中导入 llama.cpp 官方 '
+                  'Windows 引擎包，或填写已启动的本地服务地址。',
       );
     }
 
@@ -221,11 +231,7 @@ class LocalTranslationEngine implements TranslationEngine {
     http.Response response;
     try {
       response = await _client
-          .post(
-            uri,
-            headers: {'Content-Type': 'application/json'},
-            body: body,
-          )
+          .post(uri, headers: {'Content-Type': 'application/json'}, body: body)
           .timeout(requestTimeout);
     } on TimeoutException {
       throw TranslationException(
@@ -251,13 +257,12 @@ class LocalTranslationEngine implements TranslationEngine {
         }
       } catch (_) {}
       if (detail.length > 400) detail = detail.substring(0, 400);
-      throw TranslationException(
-        '本地翻译服务返回 ${response.statusCode}：$detail',
-      );
+      throw TranslationException('本地翻译服务返回 ${response.statusCode}：$detail');
     }
 
     try {
-      final map = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+      final map =
+          jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
       final choices = map['choices'] as List<dynamic>?;
       if (choices == null || choices.isEmpty) {
         throw const TranslationException('本地翻译服务未返回 choices');

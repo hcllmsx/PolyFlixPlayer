@@ -2,7 +2,7 @@
 ///
 /// - [ModelSheetMode.catalog]（设置页「浏览全部模型」）：完整**对照表** —— 33 个型号
 ///   按官方原始文件名（如 `ggml-small-q5_1.bin`）列出，带档位、体积、说明、耗时参考、
-///   网盘入口与已导入状态，承担"说明书 + 管理面板"的角色；
+///   官方下载来源与已导入状态，承担"说明书 + 管理面板"的角色；
 /// - [ModelSheetMode.picker]（AI 字幕面板的「选择模型」）：极简**选择器** —— 只列
 ///   已导入的模型，让用户快速切换，不再重复显示对照表内容。
 library;
@@ -10,11 +10,10 @@ library;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../settings/download_source_card.dart';
 import '../utils/app_toast.dart';
 import '../utils/platform_utils.dart';
-import 'download_links.dart';
 import 'model_manager.dart';
-import 'netdisk_links_card.dart';
 
 /// 面板形态。
 enum ModelSheetMode {
@@ -178,10 +177,14 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
               padding: const EdgeInsets.only(bottom: 20),
               shrinkWrap: true,
               children: [
-                // 网盘入口：夸克 / 百度各一份，可复制也可直接打开
-                const NetdiskLinksCard(
-                  title: '模型网盘（ggml-*.bin）',
-                  links: kModelNetdiskLinks,
+                // 下载来源：引导到 whisper.cpp 官方 Hugging Face 仓库
+                const DownloadSourceCard(
+                  title: '模型下载来源',
+                  message:
+                      '请到 whisper.cpp 官方 Hugging Face 仓库，'
+                      '按表中文件名下载对应的 ggml-*.bin（只需下载要用的那个），'
+                      '再用设置页的「导入模型」导入。',
+                  links: kWhisperModelSourceLinks,
                 ),
                 _modelChoiceGuide(scheme),
                 _groupHeader(scheme, '多语言模型（支持 99 种语言自动侦测）'),
@@ -304,7 +307,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
                   children: [
                     Row(
                       children: [
-                        // 用等宽字体 + 可选中：用户要照着这个名字去网盘找文件
+                        // 用等宽字体 + 可选中：用户要照着这个名字去官方仓库找文件
                         Flexible(
                           child: SelectableText(
                             model.fileName,
@@ -668,7 +671,7 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
           const SizedBox(height: 8),
           Text(
             '请到「设置 → AI 语音字幕 → 浏览全部模型」查看型号对照表，'
-            '按文件名去网盘下载后用同页的「导入模型」导入。',
+            '按文件名从 Hugging Face 官方仓库下载后用同页的「导入模型」导入。',
             style: TextStyle(
               fontSize: 12,
               height: 1.6,

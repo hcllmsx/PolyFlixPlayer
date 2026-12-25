@@ -1,4 +1,5 @@
-/// 通过引擎包里的 `llama-server.exe` 提供本地翻译能力（OpenAI 兼容接口）。
+/// 通过引擎包里的 `llama-server`（Windows 为 `llama-server.exe`，Android 为
+/// 随 APK 内置的 `libllama_server.so`）提供本地翻译能力（OpenAI 兼容接口）。
 ///
 /// 生命周期与 [WhisperServerSession] 一致：按「引擎包 + 模型 + 是否强制 CPU」复用，
 /// 闲置 3 分钟后自动关闭，避免长期占用内存/显存。
@@ -6,8 +7,12 @@
 /// 关键启动参数：
 ///  - `--jinja`：加载 GGUF 内置的 chat template（Hy-MT3 必须，否则模板不生效）；
 ///  - `-c 8192 -np 1`：官方推荐上下文，单并发槽位避免多份 KV 缓存占内存；
+///    手机端内存更紧张，降到 4096（字幕批量 prompt 远短于此）；
 ///  - `-ngl 99` / `-ngl 0`：GPU 引擎包卸载全部层，CPU 包或强制 CPU 时纯 CPU 推理；
 ///  - 采样参数按 Hy-MT3 官方推荐：temp 0.7 / top-p 0.6 / top-k 20 / repeat-penalty 1.05。
+///
+/// Android 特例：内置引擎各 `.so` 之间按 SONAME 互相依赖且没有 RUNPATH，必须把
+/// nativeLibraryDir 放进 `LD_LIBRARY_PATH` 才能被动态链接器找到。
 library;
 
 import 'dart:async';
@@ -24,8 +29,7 @@ class LlamaServerSession {
     required this.modelPath,
     required this.forceCpu,
     required this.port,
-  }) : _client = HttpClient()
-          ..connectionTimeout = const Duration(seconds: 5);
+  }) : _client = HttpClient()..connectionTimeout = const Duration(seconds: 5);
 
   static LlamaServerSession? _current;
   static Future<LlamaServerSession>? _starting;
@@ -88,22 +92,41 @@ class LlamaServerSession {
       final port = await _pickFreePort();
       final useGpu = pack.supportsGpu && !forceCpu;
       final args = <String>[
-        '-m', modelPath,
+        '-m',
+        modelPath,
         '--jinja',
-        '--host', '127.0.0.1',
-        '--port', '$port',
-        '-c', '8192',
-        '-np', '1',
-        '-ngl', useGpu ? '99' : '0',
-        '--temp', '0.7',
-        '--top-p', '0.6',
-        '--top-k', '20',
-        '--repeat-penalty', '1.05',
+        '--host',
+        '127.0.0.1',
+        '--port',
+        '$port',
+        '-c',
+        Platform.isAndroid ? '4096' : '8192',
+        '-np',
+        '1',
+        '-ngl',
+        useGpu ? '99' : '0',
+        '--temp',
+        '0.7',
+        '--top-p',
+        '0.6',
+        '--top-k',
+        '20',
+        '--repeat-penalty',
+        '1.05',
       ];
+      final env = <String, String>{};
+      if (Platform.isAndroid) {
+        final prev = Platform.environment['LD_LIBRARY_PATH'];
+        env['LD_LIBRARY_PATH'] = (prev == null || prev.isEmpty)
+            ? pack.dirPath
+            : '${pack.dirPath}:$prev';
+      }
       process = await Process.start(
         pack.exePath,
         args,
         workingDirectory: pack.dirPath,
+        environment: env.isEmpty ? null : env,
+        includeParentEnvironment: true,
         runInShell: false,
       );
 
@@ -131,9 +154,7 @@ class LlamaServerSession {
             : session._logTail;
         final tail = tailLines.join(' | ');
         await session.shutdown();
-        throw LlamaServerException(
-          '本地翻译引擎启动失败或超时。$tail',
-        );
+        throw LlamaServerException('本地翻译引擎启动失败或超时。$tail');
       }
       session.keepAlive();
       _current = session;

@@ -67,28 +67,31 @@ bool isAudioPath(String path) {
 bool isMediaPath(String path) => isVideoPath(path) || isAudioPath(path);
 
 class SelectedVideoFile {
-  const SelectedVideoFile({
-    required this.path,
-    required this.name,
-  });
+  const SelectedVideoFile({required this.path, required this.name});
 
   final String path;
   final String name;
 }
 
 abstract final class NativeFileHelper {
-  static const MethodChannel _channel = MethodChannel('com.polyflix.player/storage_permission');
+  static const MethodChannel _channel = MethodChannel(
+    'com.polyflix.player/storage_permission',
+  );
 
   /// 选择视频文件，Android 上优先直读真实物理路径（0拷贝），其他平台走标准 FilePicker
   static Future<List<SelectedVideoFile>> pickVideos() async {
     if (Platform.isAndroid) {
       try {
-        final result = await _channel.invokeListMethod<Map<dynamic, dynamic>>('pickVideoFiles');
+        final result = await _channel.invokeListMethod<Map<dynamic, dynamic>>(
+          'pickVideoFiles',
+        );
         if (result != null && result.isNotEmpty) {
           final list = <SelectedVideoFile>[];
           for (final map in result) {
             final path = map['path'] as String?;
-            final name = map['name'] as String? ?? (path != null ? File(path).uri.pathSegments.last : 'video.mp4');
+            final name =
+                map['name'] as String? ??
+                (path != null ? File(path).uri.pathSegments.last : 'video.mp4');
             if (path != null && path.isNotEmpty) {
               list.add(SelectedVideoFile(path: path, name: name));
             }
@@ -159,6 +162,21 @@ abstract final class NativeFileHelper {
 
   static String? _cachedAppDataDirPath;
 
+  /// Android 原生库目录 / 系统版本 / ABI 信息（仅 Android 返回，其他平台返回 null）。
+  ///
+  /// 内置的 llama.cpp 翻译引擎作为 jniLibs 随 APK 分发，安装后解压在
+  /// `nativeLibraryDir` 下，这是 Android 10+ 唯一允许直接执行二进制的位置。
+  static Future<Map<String, dynamic>?> bundledEngineInfo() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      return await _channel.invokeMapMethod<String, dynamic>(
+        'getBundledEngineInfo',
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// 初始化持久化数据目录（在 main() 启动时调用）。
   ///
   /// Android 端使用应用私有 files 目录（/data/user/0/package_name/files/PolyFlixPlayer），
@@ -187,9 +205,17 @@ abstract final class NativeFileHelper {
       final targetDir = Directory(targetDirPath);
       if (!targetDir.existsSync()) targetDir.createSync(recursive: true);
 
-      for (final fileName in ['settings.json', 'library.json', 'ai_tasks.json']) {
-        final oldFile = File('${oldDir.path}${Platform.pathSeparator}$fileName');
-        final newFile = File('${targetDir.path}${Platform.pathSeparator}$fileName');
+      for (final fileName in [
+        'settings.json',
+        'library.json',
+        'ai_tasks.json',
+      ]) {
+        final oldFile = File(
+          '${oldDir.path}${Platform.pathSeparator}$fileName',
+        );
+        final newFile = File(
+          '${targetDir.path}${Platform.pathSeparator}$fileName',
+        );
         if (oldFile.existsSync() && !newFile.existsSync()) {
           oldFile.copySync(newFile.path);
         }
@@ -251,7 +277,8 @@ abstract final class NativeFileHelper {
       );
     }
     if (Platform.isAndroid) {
-      const fallback = '/data/data/com.polyflix.polyflix_player/files/PolyFlixPlayer';
+      const fallback =
+          '/data/data/com.polyflix.polyflix_player/files/PolyFlixPlayer';
       return Directory(fallback);
     }
     final base = Directory.systemTemp.path;
@@ -264,9 +291,7 @@ abstract final class NativeFileHelper {
 
   /// 桌面端模型目录：%LOCALAPPDATA%\PolyFlixPlayer\models\
   static Directory _desktopModelsDir() {
-    return Directory(
-      '${desktopDataDir().path}${Platform.pathSeparator}models',
-    );
+    return Directory('${desktopDataDir().path}${Platform.pathSeparator}models');
   }
 
   /// 桌面端音频提取缓存目录：%TEMP%\PolyFlixPlayer\audio\
@@ -382,8 +407,10 @@ abstract final class NativeFileHelper {
       try {
         final path = await _channel.invokeMethod<String>('getAppDataDirPath');
         if (path != null && path.isNotEmpty) {
-          final dir = Directory('$path${Platform.pathSeparator}models'
-              '${Platform.pathSeparator}translation');
+          final dir = Directory(
+            '$path${Platform.pathSeparator}models'
+            '${Platform.pathSeparator}translation',
+          );
           if (!dir.existsSync()) dir.createSync(recursive: true);
           return dir.path;
         }
@@ -400,8 +427,10 @@ abstract final class NativeFileHelper {
     if (!dir.existsSync()) return 0;
     var total = 0;
     try {
-      await for (final entity
-          in dir.list(recursive: true, followLinks: false)) {
+      await for (final entity in dir.list(
+        recursive: true,
+        followLinks: false,
+      )) {
         if (entity is File) {
           try {
             total += await entity.length();

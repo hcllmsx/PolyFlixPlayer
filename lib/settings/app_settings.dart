@@ -41,7 +41,8 @@ const String _kAiLocalModelFile = 'aiLocalModelFile';
 const String _kAiLocalForceCpu = 'aiLocalForceCpu';
 const String _kAiTranslationProxyMode = 'aiTranslationProxyMode';
 const String _kAiTranslationCustomProxy = 'aiTranslationCustomProxy';
-const String _kAiTranslationVerifiedEngineKey = 'aiTranslationVerifiedEngineKey';
+const String _kAiTranslationVerifiedEngineKey =
+    'aiTranslationVerifiedEngineKey';
 
 /// "短片不记进度"可选档位（秒）。0 = 不限制。
 ///
@@ -71,13 +72,17 @@ final ValueNotifier<bool> aiSubtitleEnabled = ValueNotifier<bool>(true);
 final ValueNotifier<bool> aiTranslationEnabled = ValueNotifier<bool>(true);
 
 /// 翻译目标语言（默认简体中文 zh-Hans）。
-final ValueNotifier<String> aiTranslationTargetLang = ValueNotifier<String>('zh-Hans');
+final ValueNotifier<String> aiTranslationTargetLang = ValueNotifier<String>(
+  'zh-Hans',
+);
 
 /// 翻译方式（online / local）。
 final ValueNotifier<String> aiTranslationMode = ValueNotifier<String>('online');
 
 /// 在线翻译服务提供商（baidu / azure）。
-final ValueNotifier<String> aiTranslationProvider = ValueNotifier<String>('baidu');
+final ValueNotifier<String> aiTranslationProvider = ValueNotifier<String>(
+  'baidu',
+);
 
 /// 百度翻译 APP ID。
 final ValueNotifier<String> aiBaiduAppId = ValueNotifier<String>('');
@@ -98,13 +103,18 @@ final ValueNotifier<String> aiAzureRegion = ValueNotifier<String>('eastasia');
 final ValueNotifier<String> aiAzureEndpoint = ValueNotifier<String>('');
 
 /// 在线翻译网络通道策略：'auto' (自适应/自动检测，默认) | 'direct' (直连) | 'custom' (指定代理)
-final ValueNotifier<String> aiTranslationProxyMode = ValueNotifier<String>('auto');
+final ValueNotifier<String> aiTranslationProxyMode = ValueNotifier<String>(
+  'auto',
+);
 
 /// 用户自定义代理地址（如 127.0.0.1:10808）
-final ValueNotifier<String> aiTranslationCustomProxy = ValueNotifier<String>('');
+final ValueNotifier<String> aiTranslationCustomProxy = ValueNotifier<String>(
+  '',
+);
 
 /// 本地翻译的运行方式：
-/// - 'auto'     ：导入 GGUF 模型与 llama.cpp 引擎包，由应用按需自动拉起；
+/// - 'auto'     ：导入 GGUF 模型后由应用按需自动拉起 llama-server
+///                （Windows 需另导入引擎包；Android 使用内置 ARM64 引擎）；
 /// - 'endpoint' ：连接用户已自行启动的 OpenAI 兼容本地服务（不导入模型/引擎）。
 final ValueNotifier<String> aiLocalSubMode = ValueNotifier<String>('auto');
 
@@ -118,7 +128,8 @@ final ValueNotifier<String> aiLocalModelFile = ValueNotifier<String>('');
 final ValueNotifier<bool> aiLocalForceCpu = ValueNotifier<bool>(false);
 
 /// 最近一次测试通过并在用状态的翻译引擎配置特征键（指纹）。
-final ValueNotifier<String> aiTranslationVerifiedEngineKey = ValueNotifier<String>('');
+final ValueNotifier<String> aiTranslationVerifiedEngineKey =
+    ValueNotifier<String>('');
 
 /// AI 语音识别上次使用的模型 ID（tiny / base / small）。
 ///
@@ -155,7 +166,9 @@ final ValueNotifier<int> resumeMinVideoSeconds = ValueNotifier<int>(60);
 ///
 /// 默认跟随系统：退出播放页后首页方向由系统自动旋转设置与重力传感器决定；
 /// 选"强制竖屏"后，首页始终竖屏（播放页仍会按视频横竖版自动转屏）。
-final ValueNotifier<String> homeOrientationMode = ValueNotifier<String>('system');
+final ValueNotifier<String> homeOrientationMode = ValueNotifier<String>(
+  'system',
+);
 
 /// 从本地存储载入设置，应在 runApp 之前调用一次。
 Future<void> loadAppSettings() async {
@@ -169,8 +182,9 @@ Future<void> loadAppSettings() async {
   aiAsrModelId.value = availableModels.any((m) => m.id == savedModel)
       ? savedModel
       : 'tiny';
-  aiAsrThreadCount.value =
-      isDesktopPlatform ? store.getInt(_kAiAsrThreads, 0) : 0;
+  aiAsrThreadCount.value = isDesktopPlatform
+      ? store.getInt(_kAiAsrThreads, 0)
+      : 0;
   aiAsrForceCpu.value = store.getBool(_kAiAsrForceCpu, false);
   resumePlaybackEnabled.value = store.getBool(_kResumePlayback, true);
   final resumeMin = store.getInt(_kResumeMinVideoSeconds, 60);
@@ -178,34 +192,45 @@ Future<void> loadAppSettings() async {
   resumeMinVideoSeconds.value = resumeMinVideoOptions.contains(resumeMin)
       ? resumeMin
       : 60;
-  final savedHomeOrientation = store.getString(_kHomeOrientationMode) ?? 'system';
-  homeOrientationMode.value = homeOrientationModeOptions.contains(savedHomeOrientation)
+  final savedHomeOrientation =
+      store.getString(_kHomeOrientationMode) ?? 'system';
+  homeOrientationMode.value =
+      homeOrientationModeOptions.contains(savedHomeOrientation)
       ? savedHomeOrientation
       : 'system';
 
   // 翻译设置读取
   aiTranslationEnabled.value = store.getBool(_kAiTranslationEnabled, true);
-  aiTranslationTargetLang.value = store.getString(_kAiTranslationTargetLang) ?? 'zh-Hans';
+  aiTranslationTargetLang.value =
+      store.getString(_kAiTranslationTargetLang) ?? 'zh-Hans';
   aiTranslationMode.value = store.getString(_kAiTranslationMode) ?? 'online';
   final savedProvider = store.getString(_kAiTranslationProvider) ?? 'baidu';
-  aiTranslationProvider.value = (savedProvider == 'tencent') ? 'baidu' : savedProvider;
+  aiTranslationProvider.value = (savedProvider == 'tencent')
+      ? 'baidu'
+      : savedProvider;
   aiBaiduAppId.value = store.getString(_kAiBaiduAppId) ?? '';
   aiBaiduSecretKey.value = store.getString(_kAiBaiduSecretKey) ?? '';
   aiBaiduModelType.value = store.getString(_kAiBaiduModelType) ?? 'llm';
   aiAzureKey.value = store.getString(_kAiAzureKey) ?? '';
   final savedRegion = store.getString(_kAiAzureRegion) ?? 'eastasia';
-  aiAzureRegion.value = (savedRegion.isEmpty || savedRegion == 'global') ? 'eastasia' : savedRegion;
+  aiAzureRegion.value = (savedRegion.isEmpty || savedRegion == 'global')
+      ? 'eastasia'
+      : savedRegion;
   aiAzureEndpoint.value = store.getString(_kAiAzureEndpoint) ?? '';
   aiLocalEndpoint.value = store.getString(_kAiLocalEndpoint) ?? '';
   // 兼容旧配置：没有子模式键但此前填过地址时，沿用「连接已有服务」
   final savedLocalSubMode = store.getString(_kAiLocalSubMode);
-  aiLocalSubMode.value = savedLocalSubMode ??
+  aiLocalSubMode.value =
+      savedLocalSubMode ??
       (aiLocalEndpoint.value.trim().isNotEmpty ? 'endpoint' : 'auto');
   aiLocalModelFile.value = store.getString(_kAiLocalModelFile) ?? '';
   aiLocalForceCpu.value = store.getBool(_kAiLocalForceCpu, false);
-  aiTranslationProxyMode.value = store.getString(_kAiTranslationProxyMode) ?? 'auto';
-  aiTranslationCustomProxy.value = store.getString(_kAiTranslationCustomProxy) ?? '';
-  aiTranslationVerifiedEngineKey.value = store.getString(_kAiTranslationVerifiedEngineKey) ?? '';
+  aiTranslationProxyMode.value =
+      store.getString(_kAiTranslationProxyMode) ?? 'auto';
+  aiTranslationCustomProxy.value =
+      store.getString(_kAiTranslationCustomProxy) ?? '';
+  aiTranslationVerifiedEngineKey.value =
+      store.getString(_kAiTranslationVerifiedEngineKey) ?? '';
 }
 
 /// 写入"窗口适应视频比例"开关。
@@ -245,7 +270,10 @@ Future<void> setAiTranslationProvider(String value) async {
 }
 
 /// 写入百度翻译凭据。
-Future<void> setAiBaiduCredentials({required String appId, required String secretKey}) async {
+Future<void> setAiBaiduCredentials({
+  required String appId,
+  required String secretKey,
+}) async {
   aiBaiduAppId.value = appId;
   aiBaiduSecretKey.value = secretKey;
   await AppStore.instance.setString(_kAiBaiduAppId, appId);
@@ -351,9 +379,9 @@ Future<void> setResumeMinVideoSeconds(int value) async {
 
 /// 写入首页屏幕方向策略（'system' 跟随系统 / 'portrait' 强制竖屏）。
 Future<void> setHomeOrientationMode(String value) async {
-  final normalized =
-      homeOrientationModeOptions.contains(value) ? value : 'system';
+  final normalized = homeOrientationModeOptions.contains(value)
+      ? value
+      : 'system';
   homeOrientationMode.value = normalized;
   await AppStore.instance.setString(_kHomeOrientationMode, normalized);
 }
-

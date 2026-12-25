@@ -21,7 +21,8 @@ class TranslationSettingsCard extends StatefulWidget {
   const TranslationSettingsCard({super.key});
 
   @override
-  State<TranslationSettingsCard> createState() => _TranslationSettingsCardState();
+  State<TranslationSettingsCard> createState() =>
+      _TranslationSettingsCardState();
 }
 
 class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
@@ -87,9 +88,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     // 已选模型被删除时自动回落到最近导入的一个
     if (aiLocalModelFile.value.isNotEmpty &&
         !models.any((m) => m.fileName == aiLocalModelFile.value)) {
-      await setAiLocalModelFile(
-        models.isNotEmpty ? models.first.fileName : '',
-      );
+      await setAiLocalModelFile(models.isNotEmpty ? models.first.fileName : '');
     } else if (aiLocalModelFile.value.isEmpty && models.isNotEmpty) {
       await setAiLocalModelFile(models.first.fileName);
     }
@@ -160,11 +159,20 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('测试引擎：${engine.displayName}', style: const TextStyle(fontSize: 13.5)),
+              Text(
+                '测试引擎：${engine.displayName}',
+                style: const TextStyle(fontSize: 13.5),
+              ),
               const SizedBox(height: 8),
               const Text('测试原文："Hello"', style: TextStyle(fontSize: 13.5)),
               const SizedBox(height: 4),
-              Text('翻译结果："$result"', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+              Text(
+                '翻译结果："$result"',
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ],
           ),
           actions: [
@@ -197,9 +205,15 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('测试引擎：${engine.displayName}', style: const TextStyle(fontSize: 13.5)),
+                Text(
+                  '测试引擎：${engine.displayName}',
+                  style: const TextStyle(fontSize: 13.5),
+                ),
                 const SizedBox(height: 10),
-                const Text('错误信息：', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                const Text(
+                  '错误信息：',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 4),
                 Container(
                   width: double.infinity,
@@ -210,26 +224,36 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                   ),
                   child: SelectableText(
                     '$e',
-                    style: const TextStyle(fontSize: 12.5, color: Colors.redAccent),
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: Colors.redAccent,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text('排查建议：', style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+                const Text(
+                  '排查建议：',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 4),
                 Text(
                   engine.id == 'local'
                       ? (aiLocalSubMode.value == 'endpoint'
-                          ? '1. 请确认服务已启动，且地址形如 http://127.0.0.1:8080/v1（需以 /v1 结尾）。\n'
-                              '2. 服务端需已加载翻译模型（推荐 Hy-MT3 GGUF），llama-server 请加 --jinja。\n'
-                              '3. 手机连电脑时请使用电脑局域网 IP，且服务端需监听 0.0.0.0 并放行防火墙。'
-                          : '1. 请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包（含 llama-server.exe）。\n'
-                              '2. 首次加载 1.8B 模型需要几秒，请稍候重试；CPU 推理速度较慢属正常现象。\n'
-                              '3. GPU 引擎包驱动异常时可在设置中勾选「强制使用 CPU 推理」。')
+                            ? '1. 请确认服务已启动，且地址形如 http://127.0.0.1:8080/v1（需以 /v1 结尾）。\n'
+                                  '2. 服务端需已加载翻译模型（推荐 Hy-MT3 GGUF），llama-server 请加 --jinja。\n'
+                                  '3. 手机连电脑时请使用电脑局域网 IP，且服务端需监听 0.0.0.0 并放行防火墙。'
+                            : Platform.isAndroid
+                            ? '1. 请先导入 Hy-MT3 GGUF 模型（Android 端使用应用内置翻译引擎，无需导入引擎包）。\n'
+                                  '2. 首次加载 1.8B 模型需要数秒至数十秒，请稍候重试；手机 CPU 推理较慢属正常现象。\n'
+                                  '3. 若提示内存不足，建议改用更小的 Q4_K_M 模型（约 1.2GB）。'
+                            : '1. 请先导入 Hy-MT3 GGUF 模型与 llama.cpp 引擎包（含 llama-server.exe）。\n'
+                                  '2. 首次加载 1.8B 模型需要几秒，请稍候重试；CPU 推理速度较慢属正常现象。\n'
+                                  '3. GPU 引擎包驱动异常时可在设置中勾选「强制使用 CPU 推理」。')
                       : engine.id == 'baidu'
-                          ? (aiBaiduModelType.value == 'llm'
-                              ? '1. 请确认在百度翻译开放平台已开通【大模型文本翻译】服务（每月赠送 100 万字符）。\n2. 请确认填写的是【开发者信息】页面的 APP ID 和 密钥。\n3. 请检查本地网络连接。'
-                              : '1. 请确认在百度翻译开放平台已开通【通用文本翻译】服务。\n2. 请确认填写的是【开发者信息】页面的 APP ID 和 密钥。\n3. 请检查本地网络连接。')
-                          : '1. 请确认【位置/区域】与 Azure 控制台一致（如 eastasia）。\n2. 请确认密钥正确复制完整。\n3. 请检查本地网络连接。',
+                      ? (aiBaiduModelType.value == 'llm'
+                            ? '1. 请确认在百度翻译开放平台已开通【大模型文本翻译】服务（每月赠送 100 万字符）。\n2. 请确认填写的是【开发者信息】页面的 APP ID 和 密钥。\n3. 请检查本地网络连接。'
+                            : '1. 请确认在百度翻译开放平台已开通【通用文本翻译】服务。\n2. 请确认填写的是【开发者信息】页面的 APP ID 和 密钥。\n3. 请检查本地网络连接。')
+                      : '1. 请确认【位置/区域】与 Azure 控制台一致（如 eastasia）。\n2. 请确认密钥正确复制完整。\n3. 请检查本地网络连接。',
                   style: const TextStyle(fontSize: 12, height: 1.45),
                 ),
               ],
@@ -275,12 +299,8 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
           children: [
             // 翻译开关
             SwitchListTile(
-              secondary: Icon(
-                Icons.translate_rounded,
-                color: scheme.primary,
-              ),
+              secondary: Icon(Icons.translate_rounded, color: scheme.primary),
               title: const Text('启用 AI 字幕翻译'),
-              subtitle: const Text('支持翻译视频内置字幕或 AI 识别字幕为目标语言。'),
               value: isEnabled,
               onChanged: (val) => setAiTranslationEnabled(val),
             ),
@@ -304,7 +324,9 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
-                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                        color: scheme.surfaceContainerHighest.withValues(
+                          alpha: 0.4,
+                        ),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: scheme.outlineVariant.withValues(alpha: 0.6),
@@ -316,7 +338,9 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                           value: targetLang,
                           focusColor: Colors.transparent,
                           borderRadius: BorderRadius.circular(8),
-                          items: TranslationLanguage.supportedLanguages.map((lang) {
+                          items: TranslationLanguage.supportedLanguages.map((
+                            lang,
+                          ) {
                             return DropdownMenuItem<String>(
                               value: lang.code,
                               child: Text(
@@ -391,8 +415,19 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     final hasModel = _localModels.any((m) => m.fileName == selectedModel);
     final hasEngine = _enginePacks.isNotEmpty;
     final ready = isEndpoint
-        ? LocalTranslationEngine.normalizeEndpoint(_localEndpointCtrl.text).isNotEmpty
+        ? LocalTranslationEngine.normalizeEndpoint(_localEndpointCtrl.text)
+              .isNotEmpty
         : hasModel && hasEngine;
+    final String disabledLabel;
+    if (isEndpoint) {
+      disabledLabel = '请先填写服务地址';
+    } else if (isDesktop || hasEngine) {
+      disabledLabel = '请先导入模型与引擎包';
+    } else {
+      // Android：引擎随 APK 内置；没模型提示导入模型，有模型但仍无内置引擎
+      // （32 位 ARM / x86 模拟器 / 旧系统）则提示设备不支持。
+      disabledLabel = hasModel ? '当前设备不支持内置引擎' : '请先导入 GGUF 模型';
+    }
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -417,16 +452,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                 ),
               ),
             ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '完全离线、无需 API 密钥。推荐腾讯混元 Hy-MT3-1.8B-GGUF（Q8_0 近无损约 1.8GB，'
-            'Q4_K_M 更轻快约 1.2GB）。选择下方运行方式后开始配置：',
-            style: TextStyle(
-              fontSize: 12,
-              height: 1.5,
-              color: scheme.onSurfaceVariant,
-            ),
           ),
           const SizedBox(height: 12),
 
@@ -488,7 +513,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                 _buildTestButton(
                   enabled: ready,
                   isInUse: _checkIfInUse(),
-                  disabledLabel: isEndpoint ? '请先填写服务地址' : '请先导入模型与引擎包',
+                  disabledLabel: disabledLabel,
                 ),
               ],
             ),
@@ -508,16 +533,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '由应用按需自动启动 llama-server 并加载模型，闲置 3 分钟自动关闭（Windows 桌面端）。',
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.45,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
-
         // 1. 模型选择
         Text(
           '翻译模型（GGUF）',
@@ -605,7 +620,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
         ),
         const SizedBox(height: 12),
 
-        // 2. 引擎包（仅 Windows 桌面端需要自动拉起 llama-server）
+        // 2. 引擎：Windows 需用户导入 llama.cpp 引擎包；Android 引擎随 APK 内置
         if (isDesktop) ...[
           Text(
             '本地运行引擎（llama.cpp）',
@@ -619,7 +634,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
           Text(
             hasEngine
                 ? '已安装：${_enginePacks.map((p) => p.displayName).join('、')}'
-                : '未安装引擎包：导入 llama.cpp 官方 Windows 预编译包即可自动启动',
+                : '未安装引擎包',
             style: TextStyle(
               fontSize: 12,
               height: 1.45,
@@ -655,31 +670,45 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               dense: true,
-              title: const Text('强制使用 CPU 推理', style: TextStyle(fontSize: 12.5)),
-              subtitle: Text(
-                'GPU 引擎包驱动异常时勾选，加 -ngl 0 回退 CPU',
-                style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
+              title: const Text(
+                '强制使用 CPU 推理',
+                style: TextStyle(fontSize: 12.5),
               ),
               value: aiLocalForceCpu.value,
               onChanged: (val) {
                 setAiLocalForceCpu(val ?? false);
               },
             ),
-          const SizedBox(height: 8),
+        ] else if (Platform.isAndroid)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                hasEngine
+                    ? Icons.smartphone_rounded
+                    : Icons.warning_amber_rounded,
+                size: 16,
+                color: hasEngine ? scheme.primary : scheme.error,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  hasEngine
+                      ? '已内置 ARM64 翻译引擎，无需导入引擎包'
+                      : '当前设备不支持内置翻译引擎（仅 64 位 ARM、Android 9 及以上）；'
+                            '请切换为「连接已有服务」。',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    height: 1.5,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          )
+        else
           Text(
-            '模型获取：ModelScope 搜索 Tencent-Hunyuan/Hy-MT3-1.8B-GGUF；'
-            '引擎包：llama.cpp GitHub Releases 的 Pre-releases（b 开头标签，如 b13683）中下载 '
-            'llama-bXXXXX-bin-win-cpu-x64.zip（26MB，纯 CPU）或 '
-            'llama-bXXXXX-bin-win-vulkan-x64.zip（30MB，显卡加速），v1.x 正式版不含二进制。',
-            style: TextStyle(
-              fontSize: 11.5,
-              height: 1.5,
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-        ] else
-          Text(
-            '自动拉起仅支持 Windows 桌面端，移动端请切换为「连接已有服务」。',
+            '自动拉起仅支持 Windows 桌面端与 Android ARM64，请切换为「连接已有服务」。',
             style: TextStyle(
               fontSize: 11.5,
               height: 1.5,
@@ -694,15 +723,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          '连接自行启动的 OpenAI 兼容翻译服务，软件内无需导入 GGUF 模型或 llama.cpp 引擎包。',
-          style: TextStyle(
-            fontSize: 12,
-            height: 1.45,
-            color: scheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
         TextField(
           controller: _localEndpointCtrl,
           style: const TextStyle(fontSize: 13),
@@ -722,17 +742,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                 : null,
           ),
           onChanged: (_) => _saveLocal(),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          '服务需已加载翻译模型（推荐 Hy-MT3 GGUF）并支持 /v1/chat/completions，'
-          'llama-server 启动时请加 --jinja。手机连电脑时填电脑局域网 IP'
-          '（如 http://192.168.1.10:8080/v1），服务端需以 --host 0.0.0.0 启动并放行防火墙。',
-          style: TextStyle(
-            fontSize: 11.5,
-            height: 1.5,
-            color: scheme.onSurfaceVariant,
-          ),
         ),
       ],
     );
@@ -779,8 +788,8 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
                   ],
                 )
               : !enabled
-                  ? Text(disabledLabel)
-                  : Text(active ? '使用中...' : '测试并使用'),
+              ? Text(disabledLabel)
+              : Text(active ? '使用中...' : '测试并使用'),
         );
       },
     );
@@ -798,8 +807,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
     setState(() => _importingModel = true);
     // 切换模型后需要重启自动拉起的 llama-server
     await LlamaServerSession.shutdownAny();
-    final result =
-        await TranslationModelManager.instance.importModelFile(path);
+    final result = await TranslationModelManager.instance.importModelFile(path);
     if (!mounted) return;
     await _refreshLocalAssets();
     if (!mounted) return;
@@ -820,8 +828,7 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
 
     setState(() => _importingEngine = true);
     await LlamaServerSession.shutdownAny();
-    final result =
-        await LlamaEnginePackManager.instance.importFromZip(path);
+    final result = await LlamaEnginePackManager.instance.importFromZip(path);
     if (!mounted) return;
     await _refreshLocalAssets();
     if (!mounted) return;
@@ -877,7 +884,9 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
           decoration: BoxDecoration(
             color: scheme.surfaceContainerHighest.withValues(alpha: 0.25),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -988,38 +997,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
           ),
           onChanged: (_) => _saveBaidu(),
         ),
-        const SizedBox(height: 8),
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
-            borderRadius: BorderRadius.circular(6),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                isLlm ? Icons.tips_and_updates_outlined : Icons.info_outline,
-                size: 14,
-                color: scheme.primary,
-              ),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  isLlm
-                      ? '大模型模式：每月赠送 100 万字符免费额度，能结合视频片名推断语境翻译出更生动口语化的字幕。\n请在开放平台开通「大模型文本翻译」，并填写「开发者信息」中的 APP ID 与 密钥即可。'
-                      : '通用模式：百度传统机器翻译接口。请确保在开放平台已开通「通用文本翻译」，并填写「开发者信息」中的 APP ID 与 密钥。',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    height: 1.45,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
     );
   }
@@ -1075,11 +1052,6 @@ class _TranslationSettingsCardState extends State<TranslationSettingsCard> {
             border: OutlineInputBorder(),
           ),
           onChanged: (_) => _saveAzure(),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          '提示：请确认「位置/区域」与 Azure 控制台完全一致（默认：eastasia）。',
-          style: TextStyle(fontSize: 11.5, color: scheme.onSurfaceVariant),
         ),
       ],
     );
