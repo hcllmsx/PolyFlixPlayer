@@ -1,6 +1,5 @@
-# 由 hcllmsx-dev-habits skill 生成 · 发布方案：形态 #2（单公开仓 + 网盘 + 本地构建）
-
-name: Release Announcement
+# 由 hcllmsx-dev-habits skill 生成 · 发布方案：形态 #3（单公开仓 + 网盘 + Actions + 对象存储中转）
+name: Release (CI Build, Netdisk Delivery)
 
 on:
   push:
@@ -10,38 +9,46 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   release:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout Source Code
-        uses: actions/checkout@v7
-
-      - name: Extract Changelog and Build Announcement
-        id: build_notes
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
         shell: pwsh
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build release artifacts
+        id: build
+        uses: ./.github/actions/build-release
+        with:
+          release_tag: ${{ github.ref_name }}
+          keystore_base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Build announcement
         env:
-          REF_NAME: ${{ github.ref_name }}
           REPO_NAME: ${{ github.repository }}
+          RELEASE_VERSION: ${{ steps.build.outputs.version }}
         run: |
-          if (Test-Path "VERSION") {
-            $ver = (Get-Content -Raw -Encoding UTF8 "VERSION").Trim()
-          } else {
-            $ver = $env:REF_NAME.TrimStart('v')
+          $changelog = Get-Content -Raw -Encoding UTF8 'CHANGELOG.md'
+          $esc = [regex]::Escape($env:RELEASE_VERSION)
+          $pattern = '(?ms)^##\s+\[?v?' + $esc + '\]?.*?\r?\n(.*?)(?=^##\s+|\Z)'
+          if (-not ($changelog -match $pattern)) {
+            throw 'CHANGELOG.md must contain a current ## v<VERSION> section.'
           }
-          Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$ver"
-
-          $notes = "Release v$ver"
-          if (Test-Path "CHANGELOG.md") {
-            $changelog = Get-Content -Raw -Encoding UTF8 "CHANGELOG.md"
-            $esc = [regex]::Escape($ver)
-            $pattern = '(?ms)^##\s+\[?v?' + $esc + '\]?.*?\r?\n(.*?)(?=^##\s+|\Z)'
-            if ($changelog -match $pattern) {
-              $extracted = $matches[1].Trim()
-              if ($extracted) { $notes = $extracted }
-            }
-          }
-
+          $notes = $Matches[1].Trim()
+          if (-not $notes) { throw 'The current changelog section is empty.' }
           $repo = $env:REPO_NAME
           $bodyLines = @(
             '### 更新内容',
@@ -61,13 +68,20 @@ jobs:
             '</p>'
           )
           $finalNotes = $bodyLines -join [Environment]::NewLine
-          [System.IO.File]::WriteAllText((Join-Path $PWD "release_notes.txt"), $finalNotes, [System.Text.Encoding]::UTF8)
+          [System.IO.File]::WriteAllText((Join-Path $PWD 'release_notes.txt'), $finalNotes, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
 
-      - name: Create GitHub Release (Announcement Only)
+      - name: Stage build to object storage
+        uses: ./.github/actions/stage-artifacts
+        with:
+          rclone_conf_b64: ${{ secrets.RCLONE_CONF_B64 }}
+          rclone_target: ${{ secrets.RCLONE_TARGET }}
+          version: ${{ steps.build.outputs.version }}
+
+      - name: Create GitHub Release (announcement only)
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
-          name: '影现播放器 PolyFlixPlayer v${{ steps.build_notes.outputs.version }}'
+          name: '影现播放器 PolyFlixPlayer v${{ steps.build.outputs.version }}'
           body_path: release_notes.txt
           draft: false
           prerelease: false

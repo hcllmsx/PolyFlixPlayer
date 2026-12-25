@@ -1,0 +1,194 @@
+# 由 hcllmsx-dev-habits skill 生成 · 影现播放器共用构建逻辑（发布与手动测试共用）
+name: Build PolyFlixPlayer release artifacts
+description: Build Windows archive and signed Android APKs with checksums
+inputs:
+  release_tag:
+    description: When non-empty, assert it equals v + VERSION
+    required: false
+    default: ''
+  keystore_base64:
+    description: Base64 of Android release keystore
+    required: true
+  keystore_password:
+    description: Android keystore store password
+    required: true
+  key_alias:
+    description: Android release key alias
+    required: true
+  key_password:
+    description: Android release key password
+    required: true
+outputs:
+  version:
+    description: Version read from VERSION
+    value: ${{ steps.version.outputs.version }}
+  build_number:
+    description: Derived Android version code
+    value: ${{ steps.version.outputs.build_number }}
+runs:
+  using: composite
+  steps:
+    - name: Validate version and changelog
+      id: version
+      shell: pwsh
+      env:
+        RELEASE_TAG: ${{ inputs.release_tag }}
+      run: |
+        $ver = (Get-Content -Raw -Encoding UTF8 'VERSION').Trim()
+        if ($ver -notmatch '^\d{2}\.(?:[1-9]|1[0-2])\.(?:[1-9]|[12]\d|3[01])$') {
+          throw 'VERSION must be an unpadded YY.M.D date.'
+        }
+        $parts = $ver.Split('.') | ForEach-Object { [int]$_ }
+        $null = [datetime]::new(2000 + $parts[0], $parts[1], $parts[2])
+        if ($env:RELEASE_TAG -and $env:RELEASE_TAG -ne ('v' + $ver)) {
+          throw 'Release tag must exactly equal v + VERSION.'
+        }
+        $buildNumber = ($parts[0] * 10000 + $parts[1] * 100 + $parts[2]) * 10 + 9
+
+        $changelog = Get-Content -Raw -Encoding UTF8 'CHANGELOG.md'
+        $esc = [regex]::Escape($ver)
+        $pattern = '(?ms)^##\s+\[?v?' + $esc + '\]?.*?\r?\n(.*?)(?=^##\s+|\Z)'
+        if ($changelog -match $pattern) {
+          $notes = $Matches[1].Trim()
+        } else {
+          throw 'CHANGELOG.md must contain a current ## v<VERSION> section.'
+        }
+        if (-not $notes) { throw 'The current changelog section is empty.' }
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "version=$ver" -Encoding utf8
+        Add-Content -Path $env:GITHUB_OUTPUT -Value "build_number=$buildNumber" -Encoding utf8
+
+    - name: Set up Java 17
+      uses: actions/setup-java@v6
+      with:
+        distribution: temurin
+        java-version: '17'
+
+    - name: Set up Android SDK
+      uses: android-actions/setup-android@v4
+
+    - name: Install Android platform and NDK
+      shell: pwsh
+      run: |
+        $sdkmanager = Join-Path $env:ANDROID_HOME 'cmdline-tools\latest\bin\sdkmanager.bat'
+        if (-not (Test-Path -LiteralPath $sdkmanager)) { throw 'sdkmanager.bat was not found.' }
+        $yes = @('y') * 100
+        $yes | & $sdkmanager --licenses | Out-Null
+        & $sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;29.0.13113456'
+        if ($LASTEXITCODE -ne 0) { throw 'Failed to install Android SDK packages.' }
+
+    - name: Set up Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        channel: stable
+        flutter-version: '3.47.1'
+        cache: true
+
+    - name: Fetch Flutter dependencies
+      shell: pwsh
+      run: |
+        flutter pub get
+        if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed.' }
+
+    - name: Restore Android release signing
+      shell: pwsh
+      env:
+        ANDROID_KEYSTORE_BASE64: ${{ inputs.keystore_base64 }}
+        ANDROID_KEYSTORE_PASSWORD: ${{ inputs.keystore_password }}
+        ANDROID_KEY_ALIAS: ${{ inputs.key_alias }}
+        ANDROID_KEY_PASSWORD: ${{ inputs.key_password }}
+      run: |
+        $names = @('ANDROID_KEYSTORE_BASE64', 'ANDROID_KEYSTORE_PASSWORD', 'ANDROID_KEY_ALIAS', 'ANDROID_KEY_PASSWORD')
+        $missing = @($names | Where-Object { -not [Environment]::GetEnvironmentVariable($_) })
+        if ($missing.Count -gt 0) { throw ('Required repository Secrets are missing: ' + ($missing -join ', ')) }
+        $bytes = [System.Convert]::FromBase64String(($env:ANDROID_KEYSTORE_BASE64 -replace '\s', ''))
+        if ($bytes.Length -eq 0) { throw 'ANDROID_KEYSTORE_BASE64 is empty.' }
+        New-Item -ItemType Directory -Path '.temp/ci' -Force | Out-Null
+        [System.IO.File]::WriteAllBytes('.temp/ci/release.p12', $bytes)
+        New-Item -ItemType Directory -Path 'keys' -Force | Out-Null
+        $props = @(
+          'storeFile=.temp/ci/release.p12',
+          "storePassword=$env:ANDROID_KEYSTORE_PASSWORD",
+          "keyAlias=$env:ANDROID_KEY_ALIAS",
+          "keyPassword=$env:ANDROID_KEY_PASSWORD"
+        ) -join [Environment]::NewLine
+        [System.IO.File]::WriteAllText('keys/release.properties', $props, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
+
+    - name: Build Windows release archive
+      shell: pwsh
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+      run: |
+        flutter build windows --release "--build-name=$env:RELEASE_VERSION" "--build-number=$env:BUILD_NUMBER"
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter Windows build failed.' }
+        $runner = 'build/windows/x64/runner/Release'
+        if (-not (Test-Path -LiteralPath (Join-Path $runner 'PolyFlixPlayer.exe'))) {
+          throw 'Windows runner output is missing.'
+        }
+        New-Item -ItemType Directory -Path '.output/_pack' -Force | Out-Null
+        $stage = '.output/_pack/PolyFlixPlayer'
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+        New-Item -ItemType Directory -Path $stage -Force | Out-Null
+        Copy-Item -Path (Join-Path $runner '*') -Destination $stage -Recurse -Force
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        $name = "PolyFlixPlayer-v$env:RELEASE_VERSION-windows.zip"
+        $zip = Join-Path '.output' $name
+        [System.IO.Compression.ZipFile]::CreateFromDirectory(
+          (Resolve-Path -LiteralPath $stage).Path,
+          [System.IO.Path]::GetFullPath($zip),
+          [System.IO.Compression.CompressionLevel]::Optimal,
+          $true)
+        Remove-Item -LiteralPath '.output/_pack' -Recurse -Force
+        if (-not (Test-Path -LiteralPath $zip)) { throw 'Windows release archive is missing.' }
+        $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText("$zip.sha256", "$hash  $name" + [Environment]::NewLine)
+
+    - name: Build signed Android universal APK
+      shell: pwsh
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+      run: |
+        flutter build apk --release "--build-name=$env:RELEASE_VERSION" "--build-number=$env:BUILD_NUMBER"
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter Android build failed.' }
+        $apk = 'build/app/outputs/flutter-apk/app-release.apk'
+        if (-not (Test-Path -LiteralPath $apk)) { throw 'Android release APK is missing.' }
+        $name = "PolyFlixPlayer-v$env:RELEASE_VERSION-universal.apk"
+        $target = Join-Path '.output' $name
+        Copy-Item -LiteralPath $apk -Destination $target -Force
+        $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+        [System.IO.File]::WriteAllText("$target.sha256", "$hash  $name" + [Environment]::NewLine)
+        $signers = Get-ChildItem -Path (Join-Path $env:ANDROID_HOME 'build-tools') -Recurse -Filter 'apksigner.bat' -ErrorAction SilentlyContinue
+        if (-not $signers) { throw 'apksigner.bat was not found.' }
+        $signer = $signers | Sort-Object { [version]$_.Directory.Name } -Descending | Select-Object -First 1
+        & $signer.FullName verify --print-certs $target
+        if ($LASTEXITCODE -ne 0) { throw 'APK signature verification failed.' }
+
+    - name: Build signed Android split APKs
+      shell: pwsh
+      env:
+        RELEASE_VERSION: ${{ steps.version.outputs.version }}
+        BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+      run: |
+        flutter build apk --split-per-abi --release "--build-name=$env:RELEASE_VERSION" "--build-number=$env:BUILD_NUMBER"
+        if ($LASTEXITCODE -ne 0) { throw 'Flutter Android split APK build failed.' }
+        $signers = Get-ChildItem -Path (Join-Path $env:ANDROID_HOME 'build-tools') -Recurse -Filter 'apksigner.bat' -ErrorAction SilentlyContinue
+        if (-not $signers) { throw 'apksigner.bat was not found.' }
+        $signer = $signers | Sort-Object { [version]$_.Directory.Name } -Descending | Select-Object -First 1
+        foreach ($abi in @('arm64-v8a', 'armeabi-v7a', 'x86_64')) {
+          $apk = "build/app/outputs/flutter-apk/app-$abi-release.apk"
+          if (-not (Test-Path -LiteralPath $apk)) { throw "Android split APK is missing: $apk" }
+          $name = "PolyFlixPlayer-v$env:RELEASE_VERSION-$abi.apk"
+          $target = Join-Path '.output' $name
+          Copy-Item -LiteralPath $apk -Destination $target -Force
+          $hash = (Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash.ToLowerInvariant()
+          [System.IO.File]::WriteAllText("$target.sha256", "$hash  $name" + [Environment]::NewLine)
+          & $signer.FullName verify --print-certs $target
+          if ($LASTEXITCODE -ne 0) { throw "APK signature verification failed: $name" }
+        }
+
+    - name: Remove Android signing material
+      if: always()
+      shell: pwsh
+      run: |
+        Remove-Item -LiteralPath '.temp/ci/release.p12', 'keys/release.properties' -Force -ErrorAction SilentlyContinue

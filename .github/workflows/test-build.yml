@@ -1,0 +1,49 @@
+# 由 hcllmsx-dev-habits skill 生成 · 手动触发的构建自检（复用发布构建，不创建 Release）
+name: Test Build (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload_to_bucket:
+        description: Build then upload all 10 files to the _test folder of the bucket
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test-build:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build release artifacts
+        id: build
+        uses: ./.github/actions/build-release
+        with:
+          keystore_base64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          keystore_password: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          key_alias: ${{ secrets.ANDROID_KEY_ALIAS }}
+          key_password: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
+      - name: Stage test build to object storage
+        if: inputs.upload_to_bucket
+        uses: ./.github/actions/stage-artifacts
+        with:
+          rclone_conf_b64: ${{ secrets.RCLONE_CONF_B64 }}
+          rclone_target: ${{ secrets.RCLONE_TARGET }}
+          version: ${{ steps.build.outputs.version }}
+          subdir: _test/v${{ steps.build.outputs.version }}-run${{ github.run_number }}

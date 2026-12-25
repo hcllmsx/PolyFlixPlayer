@@ -1,0 +1,79 @@
+# 由 hcllmsx-dev-habits skill 生成 · 影现播放器产物中转（按平台分目录，发布与手动测试共用）
+name: Stage PolyFlixPlayer artifacts to object storage
+description: Verify SHA-256 and upload Windows / Android artifacts to <RCLONE_TARGET>/Windows and <RCLONE_TARGET>/Android
+inputs:
+  rclone_conf_b64:
+    description: Base64 of rclone.conf
+    required: true
+  rclone_target:
+    description: Base rclone target (e.g. r2:releases/PolyFlixPlayer); /Windows and /Android are appended
+    required: true
+  version:
+    description: Release version read from VERSION
+    required: true
+  subdir:
+    description: Optional subdirectory appended under each platform folder (used by test builds)
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - name: Verify checksums and upload to platform folders
+      shell: pwsh
+      env:
+        RCLONE_CONF_B64: ${{ inputs.rclone_conf_b64 }}
+        RCLONE_TARGET: ${{ inputs.rclone_target }}
+        RELEASE_VERSION: ${{ inputs.version }}
+        SUBDIR: ${{ inputs.subdir }}
+      run: |
+        if (-not $env:RCLONE_CONF_B64 -or -not $env:RCLONE_TARGET) {
+          throw 'Secrets RCLONE_CONF_B64 and RCLONE_TARGET must be configured.'
+        }
+        $ProgressPreference = 'SilentlyContinue'
+        $zip = Join-Path $env:RUNNER_TEMP 'rclone.zip'
+        $dir = Join-Path $env:RUNNER_TEMP 'rclone'
+        Invoke-WebRequest -Uri 'https://downloads.rclone.org/rclone-current-windows-amd64.zip' -OutFile $zip
+        Expand-Archive -Path $zip -DestinationPath $dir -Force
+        $exe = Get-ChildItem -Path $dir -Recurse -Filter 'rclone.exe' | Select-Object -First 1
+        if (-not $exe) { throw 'rclone.exe was not found in the downloaded archive.' }
+        $rclone = $exe.FullName
+        $config = Join-Path $env:RUNNER_TEMP 'rclone.conf'
+        try {
+          $bytes = [System.Convert]::FromBase64String(($env:RCLONE_CONF_B64 -replace '\s', ''))
+          [System.IO.File]::WriteAllBytes($config, $bytes)
+          $suffix = if ($env:SUBDIR) { '/' + $env:SUBDIR.Trim('/') } else { '' }
+          $base = $env:RCLONE_TARGET.TrimEnd('/')
+          $groups = @(
+            @{
+              Target = "$base/Windows$suffix"
+              Files  = @(
+                "PolyFlixPlayer-v$env:RELEASE_VERSION-windows.zip"
+              )
+            },
+            @{
+              Target = "$base/Android$suffix"
+              Files  = @(
+                "PolyFlixPlayer-v$env:RELEASE_VERSION-universal.apk",
+                "PolyFlixPlayer-v$env:RELEASE_VERSION-arm64-v8a.apk",
+                "PolyFlixPlayer-v$env:RELEASE_VERSION-armeabi-v7a.apk",
+                "PolyFlixPlayer-v$env:RELEASE_VERSION-x86_64.apk"
+              )
+            }
+          )
+          foreach ($g in $groups) {
+            foreach ($f in $g.Files) {
+              $expected = (Get-Content -LiteralPath ".output/$f.sha256" -Raw).Trim().Split(' ')[0].ToLowerInvariant()
+              $actual = (Get-FileHash -LiteralPath ".output/$f" -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($actual -ne $expected) { throw "SHA-256 verification failed for $f" }
+            }
+            foreach ($f in ($g.Files + @($g.Files | ForEach-Object { "$_.sha256" }))) {
+              & $rclone --config "$config" copyto ".output/$f" "$($g.Target)/$f"
+              if ($LASTEXITCODE -ne 0) { throw "Failed to upload $f to $($g.Target)." }
+              & $rclone --config "$config" lsl "$($g.Target)/$f"
+              if ($LASTEXITCODE -ne 0) { throw "Staged file not found: $($g.Target)/$f" }
+            }
+            Write-Output "Staged $($g.Files.Count * 2) files at: $($g.Target)"
+          }
+        } finally {
+          Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue
+        }

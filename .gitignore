@@ -2,6 +2,7 @@ CLAUDE.md
 1-run_menu.bat
 build_menu.ps1
 *.lnk
+.workbuddy/
 
 # Miscellaneous
 *.class
