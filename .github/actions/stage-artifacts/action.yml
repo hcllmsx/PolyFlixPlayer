@@ -11,10 +11,18 @@ inputs:
   version:
     description: Release version read from VERSION
     required: true
-  subdir:
-    description: Optional subdirectory appended under each platform folder (used by test builds)
+  stage_prefix:
+    description: Optional directory inserted before the platform folder (e.g. _test)
     required: false
     default: ''
+  subdir:
+    description: Optional subdirectory appended after the platform folder (e.g. v26.12.25-run1)
+    required: false
+    default: ''
+  sample_only:
+    description: Upload only one file per platform (prefers the .sha256 file), used by test builds
+    required: false
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -24,7 +32,9 @@ runs:
         RCLONE_CONF_B64: ${{ inputs.rclone_conf_b64 }}
         RCLONE_TARGET: ${{ inputs.rclone_target }}
         RELEASE_VERSION: ${{ inputs.version }}
+        STAGE_PREFIX: ${{ inputs.stage_prefix }}
         SUBDIR: ${{ inputs.subdir }}
+        SAMPLE_ONLY: ${{ inputs.sample_only }}
       run: |
         if (-not $env:RCLONE_CONF_B64 -or -not $env:RCLONE_TARGET) {
           throw 'Secrets RCLONE_CONF_B64 and RCLONE_TARGET must be configured.'
@@ -41,8 +51,9 @@ runs:
         try {
           $bytes = [System.Convert]::FromBase64String(($env:RCLONE_CONF_B64 -replace '\s', ''))
           [System.IO.File]::WriteAllBytes($config, $bytes)
+          $prefix = if ($env:STAGE_PREFIX) { '/' + $env:STAGE_PREFIX.Trim('/') } else { '' }
           $suffix = if ($env:SUBDIR) { '/' + $env:SUBDIR.Trim('/') } else { '' }
-          $base = $env:RCLONE_TARGET.TrimEnd('/')
+          $base = $env:RCLONE_TARGET.TrimEnd('/') + $prefix
           $groups = @(
             @{
               Target = "$base/Windows$suffix"
@@ -66,13 +77,20 @@ runs:
               $actual = (Get-FileHash -LiteralPath ".output/$f" -Algorithm SHA256).Hash.ToLowerInvariant()
               if ($actual -ne $expected) { throw "SHA-256 verification failed for $f" }
             }
-            foreach ($f in ($g.Files + @($g.Files | ForEach-Object { "$_.sha256" }))) {
+            $sample = $env:SAMPLE_ONLY.Trim().ToLowerInvariant() -eq 'true'
+            $filesToUpload = if ($sample) {
+              $withChecksum = $g.Files | Where-Object { Test-Path -LiteralPath ".output/$_.sha256" } | Select-Object -First 1
+              if ($withChecksum) { @("$withChecksum.sha256") } else { @($g.Files | Select-Object -First 1) }
+            } else {
+              @($g.Files + @($g.Files | ForEach-Object { "$_.sha256" }))
+            }
+            foreach ($f in $filesToUpload) {
               & $rclone --config "$config" copyto ".output/$f" "$($g.Target)/$f"
               if ($LASTEXITCODE -ne 0) { throw "Failed to upload $f to $($g.Target)." }
               & $rclone --config "$config" lsl "$($g.Target)/$f"
               if ($LASTEXITCODE -ne 0) { throw "Staged file not found: $($g.Target)/$f" }
             }
-            Write-Output "Staged $($g.Files.Count * 2) files at: $($g.Target)"
+            Write-Output "Staged $($filesToUpload.Count) file(s) at: $($g.Target)"
           }
         } finally {
           Remove-Item -LiteralPath $config -Force -ErrorAction SilentlyContinue

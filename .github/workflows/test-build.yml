@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       upload_to_bucket:
-        description: Build then upload all 10 files to the _test folder of the bucket
+        description: Build then upload one sample file per platform to <RCLONE_TARGET>/_test (prefers .sha256)
         required: false
         default: true
         type: boolean
@@ -48,4 +48,6 @@ jobs:
           rclone_conf_b64: ${{ secrets.RCLONE_CONF_B64 }}
           rclone_target: ${{ secrets.RCLONE_TARGET }}
           version: ${{ steps.build.outputs.version }}
-          subdir: _test/v${{ steps.build.outputs.version }}-run${{ github.run_number }}
+          stage_prefix: _test
+          subdir: v${{ steps.build.outputs.version }}-run${{ github.run_number }}
+          sample_only: true
