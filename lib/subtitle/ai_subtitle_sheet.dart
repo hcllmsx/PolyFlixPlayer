@@ -18,6 +18,7 @@ import 'engine_pack.dart';
 import 'model_catalog_sheet.dart';
 import 'model_manager.dart';
 import 'subtitle_generator.dart';
+import 'subtitle_variant.dart';
 import 'translation/builtin_subtitle_extractor.dart';
 import 'translation/lrc_parser.dart';
 import 'translation/srt_parser.dart';
@@ -265,6 +266,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
                 cached,
                 videoPath: widget.videoPath,
                 modelId: _selectedModel,
+                variantId: SubtitleVariant.asrId(_selectedModel),
                 markCompleted: true,
               );
             }
@@ -418,6 +420,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
             cached,
             videoPath: widget.videoPath,
             modelId: activeId,
+            variantId: SubtitleVariant.asrId(activeId),
             markCompleted: true,
           );
         }
@@ -486,6 +489,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
         cached,
         videoPath: widget.videoPath,
         modelId: id,
+        variantId: SubtitleVariant.asrId(id),
         markCompleted: true,
       );
     } else {
@@ -1039,11 +1043,13 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
     if (confirm != true) return;
 
     final targetLang = aiTranslationTargetLang.value;
-    await TranslationService.instance.deleteTranslationCache(
+    final service = TranslationService.instance;
+    await service.deleteTranslationCache(
       sourceKey: _cacheKey,
       sourceType: 'builtin_$trackIndex',
       targetLang: targetLang,
-      engineId: TranslationService.instance.getActiveEngine().id,
+      engineId: service.getActiveEngine().id,
+      variantKey: service.currentVariantKey,
     );
 
     // 将内存中的条目恢复为纯原文（清除 translatedText）
@@ -1620,6 +1626,23 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
     );
   }
 
+  /// 把生成器里的版本 id 还原成带来源后缀的展示名。
+  String _variantDisplayLabel(String variantId) {
+    if (variantId.startsWith('ai_asr:')) {
+      return SubtitleVariant.asrLabel(variantId.substring('ai_asr:'.length));
+    }
+    if (variantId.startsWith('ai_trans:')) {
+      final parts = variantId.substring('ai_trans:'.length).split('|');
+      if (parts.length == 3) {
+        return SubtitleVariant.translatedLabel(
+          translationLabel: TranslationService.variantDisplayName(parts[1]),
+          targetLang: parts[2],
+        );
+      }
+    }
+    return _selectedModel.toUpperCase();
+  }
+
   Widget _buildStatusCard(ThemeData theme, bool isRunning, int entryCount) {
     final task = AiTaskManager.instance.getAsrTask(widget.videoPath);
     Color bg = const Color(0xFF262630);
@@ -1639,7 +1662,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
       bg = Colors.green.withValues(alpha: .12);
       accent = Colors.greenAccent;
       icon = Icons.check_circle_rounded;
-      text = '识别已完成，已生成 $entryCount 条原语言字幕';
+      text = '识别已完成 · ${SubtitleVariant.asrModelLabel(_selectedModel)} · 已生成 $entryCount 条原语言字幕';
     } else if (_currentState == AsrState.error) {
       bg = Colors.red.withValues(alpha: .12);
       accent = Colors.redAccent;
@@ -1690,6 +1713,14 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
               ),
             ],
           ),
+          if (_generator.holdsEntriesFor(widget.videoPath) &&
+              _generator.entriesVariantId != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              '当前显示：${_variantDisplayLabel(_generator.entriesVariantId!)}',
+              style: const TextStyle(fontSize: 11.5, color: Colors.white54),
+            ),
+          ],
           if (isRunning && task != null && task.percent > 0) ...[
             const SizedBox(height: 10),
             ClipRRect(
@@ -1857,6 +1888,7 @@ class _AiSubtitleSheetState extends State<AiSubtitleSheet> {
       context,
       selectedId: _selectedModel,
       mode: ModelSheetMode.picker,
+      cachedModelIds: _cachedModels,
     );
     if (result == null || !mounted) return;
 

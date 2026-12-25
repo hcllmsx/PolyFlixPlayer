@@ -36,6 +36,7 @@ class ModelCatalogSheet extends StatefulWidget {
     super.key,
     this.selectedId,
     this.mode = ModelSheetMode.catalog,
+    this.cachedModelIds = const <String>{},
   });
 
   /// 当前选中的模型 ID。
@@ -44,17 +45,25 @@ class ModelCatalogSheet extends StatefulWidget {
   /// 面板形态，见 [ModelSheetMode]。
   final ModelSheetMode mode;
 
+  /// 当前视频已生成字幕缓存的模型 ID（选择器里标注，方便直接切换已有版本）。
+  final Set<String> cachedModelIds;
+
   /// 弹出面板；返回用户选用的模型（取消时返回 null）。
   static Future<ModelPickerResult?> show(
     BuildContext context, {
     String? selectedId,
     ModelSheetMode mode = ModelSheetMode.catalog,
+    Set<String> cachedModelIds = const <String>{},
   }) {
     return showModalBottomSheet<ModelPickerResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => ModelCatalogSheet(selectedId: selectedId, mode: mode),
+      builder: (_) => ModelCatalogSheet(
+        selectedId: selectedId,
+        mode: mode,
+        cachedModelIds: cachedModelIds,
+      ),
     );
   }
 
@@ -627,7 +636,12 @@ class _ModelCatalogSheetState extends State<ModelCatalogSheet> {
       ),
       trailing: selected
           ? Text('使用中', style: TextStyle(fontSize: 12, color: scheme.primary))
-          : null,
+          : (widget.cachedModelIds.contains(model.id)
+              ? Text(
+                  '有字幕缓存',
+                  style: TextStyle(fontSize: 11, color: Colors.teal.shade700),
+                )
+              : null),
     );
   }
 

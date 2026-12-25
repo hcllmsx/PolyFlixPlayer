@@ -181,6 +181,10 @@ class SubtitleGenerator {
   String? _entriesModelId;
   String? get entriesModelId => _entriesModelId;
 
+  /// 当前这批字幕对应的版本 id（`ai_asr:<model>` 或 `ai_trans:...`）。
+  String? _entriesVariantId;
+  String? get entriesVariantId => _entriesVariantId;
+
   /// 规范化路径比对：忽略正反斜杠差异与大小写差异，保证跨平台与 Windows 路径判断一致。
   static bool isSameVideoPath(String? a, String? b) {
     if (a == null || b == null) return a == b;
@@ -228,6 +232,7 @@ class SubtitleGenerator {
     _entries.clear();
     _entriesVideoPath = videoPath;
     _entriesModelId = modelId;
+    _entriesVariantId = 'ai_asr:$modelId';
     _updateState(AsrState.preparing, message: '正在准备…');
 
     try {
@@ -535,6 +540,7 @@ class SubtitleGenerator {
     _entries.clear();
     _entriesVideoPath = null;
     _entriesModelId = null;
+    _entriesVariantId = null;
     _state = AsrState.idle;
   }
 
@@ -542,6 +548,7 @@ class SubtitleGenerator {
   ///
   /// [videoPath] 用于记录这批字幕属于哪个视频，供面板/叠加层判断归属。
   /// [modelId] 记录这批字幕对应的模型 ID，供面板精准展示对应的模型。
+  /// [variantId] 记录对应的多版本字幕 id（如 `ai_asr:small` / `ai_trans:...`）。
   /// [markCompleted] 为 true 时把状态一并置为"识别完成"：从本地缓存恢复的
   /// 字幕在控制面板里应显示成已完成（否则面板停在"就绪"、预览区也展不开），
   /// 而这批字幕并不需要真的再跑一次识别。
@@ -549,6 +556,7 @@ class SubtitleGenerator {
     List<SubtitleEntry> list, {
     String? videoPath,
     String? modelId,
+    String? variantId,
     bool markCompleted = false,
   }) {
     _entries.clear();
@@ -556,6 +564,9 @@ class SubtitleGenerator {
     _entriesVideoPath = videoPath;
     if (modelId != null) {
       _entriesModelId = modelId;
+    }
+    if (variantId != null) {
+      _entriesVariantId = variantId;
     }
     if (markCompleted && list.isNotEmpty) {
       _state = AsrState.completed;
@@ -602,6 +613,7 @@ class SubtitleGenerator {
       }
       _entriesVideoPath = videoPath;
       _entriesModelId = modelId;
+      _entriesVariantId = 'ai_asr:$modelId';
       _updateState(AsrState.preparing, message: '正在准备模型…');
     }
     onProgress?.call(AsrState.preparing, Duration.zero, Duration.zero, 0.0, '正在准备模型…');

@@ -14,6 +14,7 @@ import '../settings/app_settings.dart';
 import '../utils/native_file_helper.dart';
 import 'model_manager.dart';
 import 'subtitle_generator.dart';
+import 'subtitle_variant.dart';
 import 'translation/translation_engine.dart';
 import 'translation/translation_service.dart';
 import 'translation/builtin_subtitle_extractor.dart';
@@ -36,6 +37,8 @@ class AiTask extends ChangeNotifier {
     this.targetLanguage,
     this.sourceType,
     this.engineId,
+    this.variantKey,
+    this.variantLabel,
     this.pendingTranslationLang,
     String? cacheKey,
     DateTime? startTime,
@@ -51,6 +54,12 @@ class AiTask extends ChangeNotifier {
 
   /// 实际使用的翻译引擎 id。同样允许重试时按当时的设置替换，所以可变。
   String? engineId;
+
+  /// 细粒度翻译版本键（区分本地具体模型 / 服务地址 / 百度 llm 与 nmt）。
+  String? variantKey;
+
+  /// 翻译方式短名（如「本地 Hy-MT3-1.8B-Q8_0」「百度大模型」），用于任务与字幕后缀。
+  String? variantLabel;
 
   /// 若在 ASR 识别过程中预约了翻译，记录目标语言（如 'zh-Hans'）
   String? pendingTranslationLang;
@@ -177,7 +186,11 @@ class AiTask extends ChangeNotifier {
       final src = (sourceType != null && sourceType!.startsWith('builtin_'))
           ? '内置字幕'
           : '识别字幕';
-      return '$src翻译 → $langName';
+      final way = variantLabel ??
+          TranslationService.variantDisplayName(
+            variantKey ?? engineId ?? 'local',
+          );
+      return '$src翻译 → $langName · $way';
     }
     for (final m in availableModels) {
       if (m.id == modelId) return m.displayName;
@@ -332,10 +345,14 @@ class AiTask extends ChangeNotifier {
   void applyTranslationTargets({
     required String targetLang,
     String? engine,
+    String? variantKey,
+    String? variantLabel,
   }) {
     targetLanguage = targetLang;
     language = targetLang;
     if (engine != null) engineId = engine;
+    if (variantKey != null) this.variantKey = variantKey;
+    if (variantLabel != null) this.variantLabel = variantLabel;
   }
 
   /// 点「重试」：抹掉上一次的取消 / 中断 / 失败痕迹，回到"进行中"。
@@ -392,6 +409,8 @@ class AiTask extends ChangeNotifier {
     'targetLanguage': targetLanguage,
     'sourceType': sourceType,
     'engineId': engineId,
+    'variantKey': variantKey,
+    'variantLabel': variantLabel,
     'pendingTranslationLang': pendingTranslationLang,
     'totalUnits': _totalUnits,
     'completedUnits': _completedUnits,
@@ -432,6 +451,8 @@ class AiTask extends ChangeNotifier {
         targetLanguage: json['targetLanguage'] as String?,
         sourceType: json['sourceType'] as String?,
         engineId: json['engineId'] as String?,
+        variantKey: json['variantKey'] as String?,
+        variantLabel: json['variantLabel'] as String?,
         pendingTranslationLang: json['pendingTranslationLang'] as String?,
         startTime:
             DateTime.tryParse((json['startTime'] as String?) ?? '') ??
@@ -739,7 +760,8 @@ class AiTaskManager extends ChangeNotifier {
     final existing = getTranslationTask(videoPath, sourceType: sourceType);
     if (existing != null && existing.isRunning) return existing;
 
-    final engine = TranslationService.instance.getActiveEngine();
+    final service = TranslationService.instance;
+    final engine = service.getActiveEngine();
     if (!engine.isConfigured) {
       throw TranslationException(engine.configurationError ?? '未配置翻译服务凭据');
     }
@@ -754,6 +776,8 @@ class AiTaskManager extends ChangeNotifier {
       targetLanguage: targetLang,
       sourceType: sourceType,
       engineId: engine.id,
+      variantKey: service.currentVariantKey,
+      variantLabel: service.currentVariantLabel,
     );
 
     if (supersedeExisting) {
@@ -818,7 +842,12 @@ class AiTaskManager extends ChangeNotifier {
 
     final oldLang = task.targetLanguage;
     final newLang = aiTranslationTargetLang.value;
-    task.applyTranslationTargets(targetLang: newLang, engine: engine.id);
+    task.applyTranslationTargets(
+      targetLang: newLang,
+      engine: engine.id,
+      variantKey: TranslationService.instance.currentVariantKey,
+      variantLabel: TranslationService.instance.currentVariantLabel,
+    );
 
     // 「翻译已有」的闭环：预约语言也得跟着改，否则后续那段会被翻回旧语言
     final resumeId = task.autoResumeAfterTaskId;
@@ -926,6 +955,7 @@ class AiTaskManager extends ChangeNotifier {
           targetLang: targetLang,
           engineId:
               task.engineId ?? TranslationService.instance.getActiveEngine().id,
+          variantKey: task.variantKey,
         );
         for (final e in cached ?? const <SubtitleEntry>[]) {
           final t = e.translatedText;
@@ -988,20 +1018,31 @@ class AiTaskManager extends ChangeNotifier {
         ));
       }
 
-      // 持久化翻译结果到磁盘缓存
+      // 持久化翻译结果到磁盘缓存（按细粒度版本键独立保存，不覆盖其他模型/服务商）
       await TranslationService.instance.saveTranslationCache(
         sourceKey: task.cacheKey,
         sourceType: task.sourceType ?? 'unknown',
         targetLang: targetLang,
         engineId: task.engineId ?? TranslationService.instance.getActiveEngine().id,
         entries: translatedEntries,
+        variantKey: task.variantKey,
+        variantLabel: task.variantLabel,
       );
 
-      // 如果当前播放器正好承载着该视频，无缝同步到画面显示
+      // 如果当前播放器正好承载着该视频，同步到生成器的当前显示条目
       if (SubtitleGenerator.instance.holdsEntriesFor(task.videoPath)) {
         SubtitleGenerator.instance.setEntries(
           translatedEntries,
           videoPath: task.videoPath,
+          modelId: task.sourceType?.startsWith('asr_') == true
+              ? task.sourceType!.substring('asr_'.length)
+              : null,
+          variantId: SubtitleVariant.translatedId(
+            sourceType: task.sourceType ?? 'unknown',
+            variantKey: task.variantKey ??
+                TranslationService.instance.currentVariantKey,
+            targetLang: targetLang,
+          ),
           markCompleted: true,
         );
       }

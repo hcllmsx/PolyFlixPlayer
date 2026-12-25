@@ -32,9 +32,9 @@ import '../settings/playback_progress.dart';
 import '../subtitle/ai_subtitle_sheet.dart';
 import '../subtitle/ai_task_manager.dart';
 import '../subtitle/external_subtitle.dart';
-import '../subtitle/model_manager.dart';
 import '../subtitle/subtitle_generator.dart';
 import '../subtitle/subtitle_overlay.dart';
+import '../subtitle/subtitle_variant.dart';
 import '../subtitle/translation/builtin_subtitle_extractor.dart';
 import '../subtitle/translation/translation_service.dart';
 import '../utils/home_orientation.dart';
@@ -170,13 +170,21 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   // ---------------- 主/副字幕状态 ----------------
   /// 当前主字幕源 ID。
   ///
-  /// 取值：`none` / `ai_translation` / `ai_original` / `builtin_下标`
-  /// （内置轨原生渲染）/ `builtin_下标_text`（内置轨文本化后走叠层）/
+  /// 取值：`none` / `ai_asr:<model>` / `ai_trans:<源>|<翻译方式>|<语言>` /
+  /// `builtin_下标`（内置轨原生渲染）/ `builtin_下标_text`（内置轨文本化后走叠层）/
   /// `external_uid`（外挂字幕，渲染方式由该条目的模式决定）。
   String _primarySubId = 'none';
 
   /// 当前副字幕源 ID（取值同 [_primarySubId]，但原生渲染的源不能当副字幕）。
   String _secondarySubId = 'none';
+
+  /// 当前视频可用的全部 AI 字幕版本（各识别模型原文 + 各翻译方式译文）。
+  List<SubtitleVariant> _aiVariants = const [];
+
+  /// 版本目录正在刷新的标志（防止后台任务连续广播触发重复扫盘）。
+  bool _refreshingAiVariants = false;
+  bool _aiVariantsRefreshQueued = false;
+  Timer? _aiVariantsRefreshDebounce;
 
   /// 内置字幕文本解析缓存（以字幕轨序号为 key）。
   final Map<int, List<SubtitleEntry>> _builtinTracksCache = {};
@@ -409,8 +417,12 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
         if (p.state == AsrState.completed) {
           if (forThisVideo) {
             _aiSubtitleActive = true;
+            _scheduleAiVariantsRefresh();
+            final modelTag = SubtitleGenerator.instance.entriesModelId != null
+                ? ' · ${SubtitleVariant.asrModelLabel(SubtitleGenerator.instance.entriesModelId!)}'
+                : '';
             _showOsd(
-              'AI 字幕识别完成 (共 ${SubtitleGenerator.instance.entries.length} 条)',
+              'AI 字幕识别完成$modelTag (共 ${SubtitleGenerator.instance.entries.length} 条)',
             );
           }
         } else if (p.state == AsrState.idle) {
@@ -441,6 +453,15 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   void _onAiTaskManagerUpdated() {
     if (!mounted) return;
     _syncAiSubtitleRunningState();
+    // 识别 / 翻译任务进展与完成后去抖刷新字幕版本目录，避免每个进度 tick 都扫盘
+    _scheduleAiVariantsRefresh();
+  }
+
+  void _scheduleAiVariantsRefresh() {
+    _aiVariantsRefreshDebounce?.cancel();
+    _aiVariantsRefreshDebounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) unawaited(_refreshAiVariants());
+    });
   }
 
   /// AI 字幕与翻译开关变化：重建界面，让 AI 入口与叠层同步显隐。
@@ -474,6 +495,7 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     AiTaskManager.instance.removeListener(_onAiTaskManagerUpdated);
     _asrProgressSub?.cancel();
     _aiRestoreDebounce?.cancel();
+    _aiVariantsRefreshDebounce?.cancel();
     _autoOrientTimer?.cancel();
     _cancelAutoHide();
     _osdTimer?.cancel();
@@ -693,6 +715,7 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     _durationKnown = false;
     _primarySubId = 'none';
     _secondarySubId = 'none';
+    _aiVariants = const [];
     _builtinTracksCache.clear();
     // 外挂字幕是跟着播放源走的：换片后整批丢掉，由下面重新恢复/匹配
     _externalSubs.clear();
@@ -907,17 +930,31 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     return null;
   }
 
-  /// 当前视频是否确实持有有效的 AI 翻译字幕。
-  bool get _hasTranslation {
+  /// 按版本 id 查找当前视频的 AI 字幕版本。
+  SubtitleVariant? _aiVariantById(String id) {
+    for (final v in _aiVariants) {
+      if (v.id == id) return v;
+    }
+    return null;
+  }
+
+  /// 把全局生成器同步到指定 AI 版本，供 AI 字幕面板精准显示来源模型/条数。
+  void _syncGeneratorToAiVariant(String id) {
+    final variant = _aiVariantById(id);
+    if (variant == null) return;
     final activeKey = _streamServer?.url ?? _sourcePath;
-    if (!SubtitleGenerator.instance.holdsEntriesFor(activeKey)) return false;
-    return SubtitleGenerator.instance.entries.any(
-      (e) => e.translatedText != null && e.translatedText!.isNotEmpty,
+    SubtitleGenerator.instance.setEntries(
+      variant.entries,
+      videoPath: activeKey,
+      modelId: variant.asrModelId,
+      variantId: variant.id,
+      markCompleted: true,
     );
   }
 
-  /// 当前视频是否确实持有有效的 AI 语音原声字幕。
+  /// 当前视频是否确实持有有效的 AI 语音原声字幕（任意识别模型）。
   bool get _hasAiOriginal {
+    if (_aiVariants.any((v) => !v.isTranslated)) return true;
     final activeKey = _streamServer?.url ?? _sourcePath;
     return SubtitleGenerator.instance.holdsEntriesFor(activeKey) &&
         SubtitleGenerator.instance.entries.isNotEmpty;
@@ -1038,15 +1075,11 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   /// 根据字幕源 ID 检索当前对应的文本条目列表。
   List<SubtitleEntry>? _getEntriesForSubId(String id) {
     if (id == 'none') return null;
-    final activeKey = _streamServer?.url ?? _sourcePath;
-    if (id == 'ai_original') {
-      if (!SubtitleGenerator.instance.holdsEntriesFor(activeKey)) return null;
-      return SubtitleGenerator.instance.entries;
-    }
-    if (id == 'ai_translation') {
-      if (!SubtitleGenerator.instance.holdsEntriesFor(activeKey)) return null;
-      final raw = SubtitleGenerator.instance.entries;
-      return raw.map((e) => SubtitleEntry(
+    if (SubtitleVariant.isAiSubId(id)) {
+      final variant = _aiVariantById(id);
+      if (variant == null) return null;
+      if (!variant.isTranslated) return variant.entries;
+      return variant.entries.map((e) => SubtitleEntry(
         start: e.start,
         end: e.end,
         text: (e.translatedText != null && e.translatedText!.isNotEmpty)
@@ -1065,29 +1098,22 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
 
   /// 为音频舞台解析主/副字幕条目。
   ///
-  /// 音频播放时，若主字幕选了 `ai_translation` 且未另设副字幕，保留原声与译文
-  /// 供 `AudioStageView` 渲染成上下对照的双语滚动歌词；若只选了 `ai_original`
+  /// 音频播放时，若主字幕选了译文版本且未另设副字幕，保留原声与译文
+  /// 供 `AudioStageView` 渲染成上下对照的双语滚动歌词；若只选了识别原文
   /// 且未设副字幕，则只显示原词，遵循用户在面板里的单语选择。
   ({List<SubtitleEntry>? primary, List<SubtitleEntry>? secondary})
       _resolveAudioStageEntries() {
-    final activeKey = _streamServer?.url ?? _sourcePath;
-    if (_primarySubId == 'ai_translation' && _secondarySubId == 'none') {
-      if (SubtitleGenerator.instance.holdsEntriesFor(activeKey)) {
-        return (primary: SubtitleGenerator.instance.entries, secondary: null);
+    final primaryVariant = _aiVariantById(_primarySubId);
+    if (primaryVariant != null && _secondarySubId == 'none') {
+      if (primaryVariant.isTranslated) {
+        return (primary: primaryVariant.entries, secondary: null);
       }
-      return (primary: null, secondary: null);
-    }
-    if (_primarySubId == 'ai_original' && _secondarySubId == 'none') {
-      if (SubtitleGenerator.instance.holdsEntriesFor(activeKey)) {
-        final raw = SubtitleGenerator.instance.entries;
-        final stripped = raw
-            .map(
-              (e) => SubtitleEntry(start: e.start, end: e.end, text: e.text),
-            )
-            .toList(growable: false);
-        return (primary: stripped, secondary: null);
-      }
-      return (primary: null, secondary: null);
+      return (
+        primary: primaryVariant.entries
+            .map((e) => SubtitleEntry(start: e.start, end: e.end, text: e.text))
+            .toList(growable: false),
+        secondary: null,
+      );
     }
     var primary = _getEntriesForSubId(_primarySubId);
     final secondary = _getEntriesForSubId(_secondarySubId);
@@ -1127,6 +1153,10 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   Future<void> _selectPrimarySubtitle(String id, {bool showOsd = true}) async {
     _primarySubId = id;
     _aiSubtitleActive = _primarySubId.startsWith('ai_') || _secondarySubId.startsWith('ai_');
+    // AI 版本作主字幕时，把生成器同步到这份版本（AI 面板状态看板据此显示来源模型）
+    if (SubtitleVariant.isAiSubId(id)) {
+      _syncGeneratorToAiVariant(id);
+    }
 
     // 主字幕换成原生渲染的"特效/图形"字幕时，同屏的 AI 副字幕必须先摘掉：
     // 两者叠在同一片画面上就是互相遮挡，不如只留一条干净的。
@@ -1225,11 +1255,11 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     unawaited(_persistExternalSubtitles());
   }
 
-  /// 主字幕的显示名（OSD / 提示用）。
+  /// 主字幕的显示名（OSD / 提示用，AI 版本带模型与翻译方式后缀）。
   String _primarySubtitleLabel() {
     final id = _primarySubId;
-    if (id == 'ai_translation') return 'AI 翻译字幕';
-    if (id == 'ai_original') return 'AI 语音原字幕';
+    final aiVariant = _aiVariantById(id);
+    if (aiVariant != null) return aiVariant.label;
     final builtin = _parseBuiltinId(id);
     if (builtin != null) {
       final label = builtin.index >= 0 && builtin.index < _subtitleTracks.length
@@ -1496,6 +1526,10 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   Future<void> _selectSecondarySubtitle(String id, {bool showOsd = true}) async {
     _secondarySubId = id;
     _aiSubtitleActive = _primarySubId.startsWith('ai_') || _secondarySubId.startsWith('ai_');
+    // 主字幕不是 AI 版本时，副字幕选中的 AI 版本作为AI 面板的来源同步对象
+    if (SubtitleVariant.isAiSubId(id) && !SubtitleVariant.isAiSubId(_primarySubId)) {
+      _syncGeneratorToAiVariant(id);
+    }
 
     if (id == 'none') {
       if (mounted) {
@@ -1556,7 +1590,7 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     if (mounted) {
       setState(() {});
       if (showOsd) {
-        final label = id == 'ai_translation' ? 'AI 翻译字幕' : 'AI 语音原字幕';
+        final label = _aiVariantById(id)?.label ?? 'AI 字幕';
         _showOsd('副字幕：$label');
       }
     }
@@ -1776,12 +1810,10 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
 
     // 顺手把已经就绪的 AI 字幕挂成副字幕，省得用户再点一次
     String? aiLabel;
-    if (_hasTranslation) {
-      await _selectSecondarySubtitle('ai_translation', showOsd: false);
-      aiLabel = 'AI 翻译字幕';
-    } else if (_hasAiOriginal) {
-      await _selectSecondarySubtitle('ai_original', showOsd: false);
-      aiLabel = 'AI 语音原字幕';
+    final preferred = _preferredAiVariant();
+    if (preferred != null) {
+      await _selectSecondarySubtitle(preferred.id, showOsd: false);
+      aiLabel = preferred.label;
     }
     if (!mounted) return;
     _showOsd(
@@ -2054,13 +2086,10 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   /// 打开视频后自动恢复"上次识别过的 AI 字幕"（本地有该视频缓存时才生效）。
   ///
   /// 优先级：**内嵌字幕 > AI 字幕**
-  ///  1. 视频**有**内嵌字幕：自动选中内嵌字幕作主字幕，AI 字幕只做"就绪预载"
-  ///     —— 缓存读进生成器但不在画面上显示，两行字幕同时出现太干扰阅读；
-  ///     此时点一下 AI 字幕按钮就能立刻显示，不需要重新识别；
-  ///  2. 视频**没有**内嵌字幕：直接把缓存的 AI 字幕作为主字幕显示出来，
-  ///     打开视频就有字幕，不用再手动开启；
-  ///  3. 多个模型都识别过：优先"上次使用的模型"（[aiAsrModelId]），它没有
-  ///     缓存时在其余缓存里挑体积最大（精度最高）的那份。
+  ///  1. 视频**有**内嵌字幕：自动选中内嵌字幕作主字幕，AI 字幕只做"就绪预载"；
+  ///  2. 视频**没有**内嵌字幕：把首选 AI 版本直接作为主字幕显示出来；
+  ///  3. 所有识别模型 / 所有翻译方式的版本都会载入 [_aiVariants] 供随时切换，
+  ///     自动显示的那份按 [aiAsrModelId] 与当前翻译方式优先，并带来源后缀提示。
   ///
   /// 每个播放源只判断一次（由 [_aiCacheChecked] 控制）。
   Future<void> _maybeRestoreAiSubtitle() async {
@@ -2074,98 +2103,140 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
     final activeKey = _streamServer?.url ?? _sourcePath;
     final generator = SubtitleGenerator.instance;
 
+    // 先把全部版本载入候选池
+    final preferred = await _refreshAiVariants();
+    if (!mounted) return;
+
     // 生成器里已经载着本视频的字幕（刚识别完就退出、又进来）：直接按需显示
     if (generator.holdsEntriesFor(activeKey)) {
       if (_subtitleTracks.isEmpty &&
           _primarySubId == 'none' &&
           !_hasExternalActive) {
-        final targetSubId = _hasTranslation ? 'ai_translation' : 'ai_original';
-        final subLabel = _hasTranslation ? 'AI 翻译字幕' : 'AI 语音识别字幕';
-        await _selectPrimarySubtitle(targetSubId, showOsd: false);
-        _showOsd('已自动显示 $subLabel');
+        final chosen = _aiVariantById(generator.entriesVariantId ?? '') ?? preferred;
+        if (chosen != null) {
+          await _selectPrimarySubtitle(chosen.id, showOsd: false);
+          _showOsd('已自动显示 ${chosen.label}');
+        }
       }
       return;
     }
 
-    // 缓存按 _sourcePath 查（PFLX 也稳定），归属仍按本次会话的地址
-    final restored = await _loadAiSubtitleCache(
-      _sourcePath,
-      ownerKey: activeKey,
-    );
-    if (restored == null || !mounted) return;
+    if (preferred == null) return;
+    // 静默就绪：有内嵌 / 外挂字幕时它们为主，AI 版本仍可在下拉里一键切换
+    _syncGeneratorToAiVariant(preferred.id);
 
     if (_subtitleTracks.isNotEmpty || _hasExternalActive || _externalPlan != null) {
-      // 已有内嵌字幕 / 已挂（或将挂）外挂字幕时它们为主，AI 字幕只做"静默就绪"
-      // —— 缓存已经读进生成器，用户点一下 AI 字幕就能立刻显示。
       return;
     }
 
-    // 视频无内嵌字幕时：若有翻译缓存则优先使用翻译字幕为主字幕，否则使用识别字幕；副字幕默认保持关闭
-    final targetSubId = restored.hasTranslation ? 'ai_translation' : 'ai_original';
-    final subLabel = restored.hasTranslation ? 'AI 翻译字幕' : 'AI 语音识别字幕';
-    await _selectPrimarySubtitle(targetSubId, showOsd: false);
-    _showOsd(
-      '已自动显示 $subLabel（${restored.modelId.toUpperCase()} · ${restored.count} 条）',
-    );
+    await _selectPrimarySubtitle(preferred.id, showOsd: false);
+    _showOsd('已自动显示 ${preferred.label} · ${preferred.entries.length} 条');
   }
 
-  /// 从本地缓存里挑一份适合当前视频的 AI 字幕并载入生成器。
-  ///
-  /// 返回实际使用的模型、条数以及是否包含已翻译内容；该视频没有任何缓存时返回 null。
-  Future<({String modelId, int count, bool hasTranslation})?> _loadAiSubtitleCache(
-    String cacheKey, {
-    required String ownerKey,
-  }) async {
-    final manager = AiTaskManager.instance;
-    final cachedIds = await manager.getCachedModelIds(cacheKey);
-    if (cachedIds.isEmpty) return null;
-
-    // 上次使用的模型优先；其余按"模型越大越靠前"排 —— 同一条视频有多份缓存时
-    // 优先用精度更高的那份，识别早已做过，这里没必要再为速度让步。
-    final preferred = aiAsrModelId.value;
-    final ordered = cachedIds.toList()
-      ..sort((a, b) {
-        if (a == preferred) return -1;
-        if (b == preferred) return 1;
-        return _modelWeight(b).compareTo(_modelWeight(a));
-      });
-
-    for (final id in ordered) {
-      final cached = await manager.loadCachedSubtitles(cacheKey, modelId: id);
-      if (cached == null || cached.isEmpty) continue;
-
-      // 检查是否有该模型 ASR 字幕的历史翻译缓存
-      final targetLang = aiTranslationTargetLang.value;
-      final engineId = TranslationService.instance.getActiveEngine().id;
-      final transCached = await TranslationService.instance.loadTranslationCache(
-        sourceKey: cacheKey,
-        sourceType: 'asr_$id',
-        targetLang: targetLang,
-        engineId: engineId,
-      );
-
-      final entriesToLoad = (transCached != null && transCached.isNotEmpty)
-          ? transCached
-          : cached;
-      final hasTranslation = entriesToLoad.any(
-        (e) => e.translatedText != null && e.translatedText!.isNotEmpty,
-      );
-
-      SubtitleGenerator.instance.setEntries(
-        entriesToLoad,
-        // 归属用本次会话的播放地址（面板/叠加层据此判断"是不是本视频"）
-        videoPath: ownerKey,
-        modelId: id,
-        markCompleted: true,
-      );
-      return (modelId: id, count: entriesToLoad.length, hasTranslation: hasTranslation);
+  /// 扫描本地缓存重建当前视频的全部 AI 字幕版本，返回首选版本。
+  Future<SubtitleVariant?> _refreshAiVariants() async {
+    if (_refreshingAiVariants) {
+      _aiVariantsRefreshQueued = true;
+      return null;
     }
-    return null;
+    _refreshingAiVariants = true;
+    try {
+      final loaded = await SubtitleVariantCatalog.loadForVideo(_sourcePath);
+      if (!mounted) return null;
+      _appendGeneratorVariantIfNeeded(loaded);
+      setState(() => _aiVariants = loaded);
+      return _preferredAiVariant();
+    } finally {
+      _refreshingAiVariants = false;
+      if (_aiVariantsRefreshQueued && mounted) {
+        _aiVariantsRefreshQueued = false;
+        unawaited(_refreshAiVariants());
+      }
+    }
   }
 
-  /// 模型在清单里的位置（越靠后体积越大、精度越高）。
-  static int _modelWeight(String modelId) =>
-      availableModels.indexWhere((m) => m.id == modelId);
+  /// 生成器里正承载但尚未落盘的版本也补进候选池（刚识别完的当下）。
+  void _appendGeneratorVariantIfNeeded(List<SubtitleVariant> variants) {
+    final gen = SubtitleGenerator.instance;
+    final activeKey = _streamServer?.url ?? _sourcePath;
+    if (!gen.holdsEntriesFor(activeKey) || gen.entries.isEmpty) return;
+    final id = gen.entriesVariantId ??
+        (gen.entriesModelId != null && gen.entriesModelId!.isNotEmpty
+            ? SubtitleVariant.asrId(gen.entriesModelId!)
+            : null);
+    if (id == null || variants.any((v) => v.id == id)) return;
+
+    if (id.startsWith('ai_asr:')) {
+      final modelId = id.substring('ai_asr:'.length);
+      variants.add(SubtitleVariant(
+        id: id,
+        kind: SubtitleVariantKind.asrOriginal,
+        sourceType: 'asr_$modelId',
+        asrModelId: modelId,
+        label: SubtitleVariant.asrLabel(modelId),
+        badge: '已识别',
+        entries: gen.entries,
+      ));
+    } else if (id.startsWith('ai_trans:')) {
+      final parts = id.substring('ai_trans:'.length).split('|');
+      if (parts.length != 3) return;
+      final srcType = parts[0];
+      final vKey = parts[1];
+      final lang = parts[2];
+      final label = TranslationService.variantDisplayName(vKey);
+      variants.add(SubtitleVariant(
+        id: id,
+        kind: SubtitleVariantKind.translated,
+        sourceType: srcType,
+        asrModelId:
+            srcType.startsWith('asr_') ? srcType.substring('asr_'.length) : null,
+        builtinTrackIndex: srcType.startsWith('builtin_')
+            ? int.tryParse(srcType.substring('builtin_'.length))
+            : null,
+        translationVariantKey: vKey,
+        translationLabel: label,
+        targetLang: lang,
+        label: SubtitleVariant.translatedLabel(
+          translationLabel: label,
+          targetLang: lang,
+        ),
+        badge: SubtitleVariant.sourceBadge(srcType),
+        entries: gen.entries,
+      ));
+    }
+  }
+
+  /// 默认展示哪份版本：当前设置对应的译文 > 当前识别模型的原文 > 其他可用版本。
+  SubtitleVariant? _preferredAiVariant() {
+    if (_aiVariants.isEmpty) return null;
+    final gen = SubtitleGenerator.instance;
+    final activeKey = _streamServer?.url ?? _sourcePath;
+    if (gen.holdsEntriesFor(activeKey)) {
+      final active = _aiVariantById(gen.entriesVariantId ?? '');
+      if (active != null) return active;
+    }
+    final currentSourceType = 'asr_${aiAsrModelId.value}';
+    final currentVariantKey = TranslationService.instance.currentVariantKey;
+    final lang = aiTranslationTargetLang.value;
+    SubtitleVariant? firstWhere(bool Function(SubtitleVariant) test) {
+      for (final v in _aiVariants) {
+        if (test(v)) return v;
+      }
+      return null;
+    }
+
+    return firstWhere((v) =>
+            v.isTranslated &&
+            v.sourceType == currentSourceType &&
+            v.translationVariantKey == currentVariantKey &&
+            v.targetLang == lang) ??
+        firstWhere((v) => !v.isTranslated && v.sourceType == currentSourceType) ??
+        firstWhere((v) =>
+            v.isTranslated &&
+            v.translationVariantKey == currentVariantKey &&
+            v.targetLang == lang) ??
+        _aiVariants.first;
+  }
 
   /// 退出播放页。
   ///
@@ -3142,6 +3213,9 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
   /// 底部弹窗：设置主字幕与副字幕通道。
   Future<void> _showSubtitleSettingsSheet() async {
     setState(() => _controlsVisible = true);
+    // 打开面板时刷新一次，确保刚完成的识别 / 翻译版本都能立刻列出
+    await _refreshAiVariants();
+    if (!mounted) return;
     // 有几步操作要"先关面板 → 执行 → 再弹回来"（选文件、移除、转纯文本）：
     // 系统文件选择器会被模态面板压住点不到，而执行完用户也要立刻看到列表刷新。
     Future<void> Function()? pendingAction;
@@ -3159,8 +3233,7 @@ class _PlayerPageState extends State<PlayerPage> with WindowListener {
         child: _SubtitleSettingsSheet(
           primarySubId: _primarySubId,
           secondarySubId: _secondarySubId,
-          hasTranslation: _hasTranslation,
-          hasAiOriginal: _hasAiOriginal,
+          aiVariants: _aiVariants,
           subtitleTracks: _subtitleTracks,
           externalSubs: _externalSubs
               .map((e) => _ExternalSubItem(
@@ -4528,8 +4601,7 @@ class _SubtitleSettingsSheet extends StatefulWidget {
   const _SubtitleSettingsSheet({
     required this.primarySubId,
     required this.secondarySubId,
-    required this.hasTranslation,
-    required this.hasAiOriginal,
+    required this.aiVariants,
     required this.subtitleTracks,
     required this.externalSubs,
     required this.aiDisabled,
@@ -4549,8 +4621,9 @@ class _SubtitleSettingsSheet extends StatefulWidget {
 
   final String primarySubId;
   final String secondarySubId;
-  final bool hasTranslation;
-  final bool hasAiOriginal;
+
+  /// 该视频全部可选 AI 字幕版本（含识别模型 / 翻译方式后缀）。
+  final List<SubtitleVariant> aiVariants;
   final List<SubtitleTrack> subtitleTracks;
 
   /// 已加载的外挂字幕（主/副下拉里的候选 + 面板下方的偏移调节）。
@@ -4656,7 +4729,19 @@ class _SubtitleSettingsSheetState extends State<_SubtitleSettingsSheet> {
 
   /// AI 字幕在主字幕是特效/图形原生字幕时不可选（会互相遮挡）。
   bool _isDisabled(String id) =>
-      widget.aiDisabled && (id == 'ai_original' || id == 'ai_translation');
+      widget.aiDisabled && SubtitleVariant.isAiSubId(id);
+
+  /// AI 字幕版本在下拉里的条目：标签本身带识别模型 / 翻译方式 / 目标语言后缀，
+  /// 徽标标明它是原文还是译文、以及基于哪份原文。
+  _SubDropdownItem _aiVariantItem(SubtitleVariant v) => _SubDropdownItem(
+        id: v.id,
+        label: v.label,
+        badge: v.badge,
+        badgeColor: v.isTranslated
+            ? const Color(0xFF00796B)
+            : PolyFlixColors.violet,
+        disabled: widget.aiDisabled,
+      );
 
   /// 外挂字幕在下拉里的条目：区分外挂·图形 / 外挂·特效 / 外挂（纯文本）。
   _SubDropdownItem _externalItem(_ExternalSubItem sub) => _SubDropdownItem(
@@ -4715,22 +4800,7 @@ class _SubtitleSettingsSheetState extends State<_SubtitleSettingsSheet> {
       const _SubDropdownItem(id: 'none', label: '关闭主字幕'),
       // 外挂字幕排在最上面：它是用户手动挑的 / 同目录同名匹配来的，优先级最高
       ...widget.externalSubs.map(_externalItem),
-      if (widget.hasTranslation)
-        _SubDropdownItem(
-          id: 'ai_translation',
-          label: 'AI 翻译字幕',
-          badge: '已翻译',
-          badgeColor: const Color(0xFF00796B),
-          disabled: widget.aiDisabled,
-        ),
-      if (widget.hasAiOriginal)
-        _SubDropdownItem(
-          id: 'ai_original',
-          label: 'AI 语音原字幕',
-          badge: '已识别',
-          badgeColor: PolyFlixColors.violet,
-          disabled: widget.aiDisabled,
-        ),
+      ...widget.aiVariants.map(_aiVariantItem),
       ...widget.subtitleTracks.asMap().entries.map((entry) {
         final i = entry.key;
         final track = entry.value;
@@ -4754,22 +4824,7 @@ class _SubtitleSettingsSheetState extends State<_SubtitleSettingsSheet> {
       const _SubDropdownItem(id: 'none', label: '关闭副字幕'),
       // 外挂字幕同样排最上面
       ...widget.externalSubs.where((e) => e.plainTextMode).map(_externalItem),
-      if (widget.hasAiOriginal)
-        _SubDropdownItem(
-          id: 'ai_original',
-          label: 'AI 语音原字幕',
-          badge: '已识别',
-          badgeColor: PolyFlixColors.violet,
-          disabled: widget.aiDisabled,
-        ),
-      if (widget.hasTranslation)
-        _SubDropdownItem(
-          id: 'ai_translation',
-          label: 'AI 翻译字幕',
-          badge: '已翻译',
-          badgeColor: const Color(0xFF00796B),
-          disabled: widget.aiDisabled,
-        ),
+      ...widget.aiVariants.map(_aiVariantItem),
       ...widget.subtitleTracks.asMap().entries
           .where((e) => !BuiltInSubtitleExtractor.isGraphicSubtitle(e.value))
           .map((entry) {

@@ -15,9 +15,115 @@ import 'baidu_translation_engine.dart';
 import 'local_translation_engine.dart';
 import 'translation_engine.dart';
 
+/// 一份已落盘的翻译缓存元信息（供多版本字幕目录列出可选译文）。
+class TranslationCacheInfo {
+  const TranslationCacheInfo({
+    required this.filePath,
+    required this.sourceKey,
+    required this.sourceType,
+    required this.targetLang,
+    required this.variantKey,
+    required this.variantLabel,
+    required this.entries,
+    this.createdAt,
+  });
+
+  final String filePath;
+  final String sourceKey;
+
+  /// 字幕来源：`asr_<modelId>` 或 `builtin_<trackIndex>`。
+  final String sourceType;
+  final String targetLang;
+
+  /// 细粒度翻译版本键（区分本地具体 GGUF / 本地服务地址 / 百度 llm 与 nmt）。
+  final String variantKey;
+
+  /// 面向用户的翻译方式短名（如「本地 Hy-MT3-1.8B-Q8_0」「百度大模型」）。
+  final String variantLabel;
+  final List<SubtitleEntry> entries;
+  final String? createdAt;
+
+  /// 同一原文 + 目标语言 + 翻译方式的版本稳定标识。
+  String get versionId => '$sourceType|$targetLang|$variantKey';
+}
+
 class TranslationService {
   TranslationService._();
   static final TranslationService instance = TranslationService._();
+
+  /// 由当前配置生成细粒度翻译版本键，保证不同本地模型 / 不同服务地址 /
+  /// 百度大模型与通用模式各自拥有独立缓存，不再互相覆盖。
+  ///
+  /// 纯函数，不依赖全局状态，便于单测覆盖。
+  static String buildVariantKey({
+    required String mode,
+    required String provider,
+    required String baiduModelType,
+    required String localEndpoint,
+    required String localModelFile,
+  }) {
+    if (mode == 'local') {
+      final endpoint = LocalTranslationEngine.normalizeEndpoint(localEndpoint);
+      if (endpoint.isNotEmpty) {
+        final digest = md5.convert(utf8.encode(endpoint)).toString().substring(0, 8);
+        return 'local:endpoint:$digest';
+      }
+      final model = localModelFile.trim().split(Platform.pathSeparator).last;
+      if (model.isNotEmpty) {
+        return 'local:gguf:$model';
+      }
+      return 'local:default';
+    }
+    if (provider == 'azure') return 'azure';
+    return baiduModelType == 'nmt' ? 'baidu:nmt' : 'baidu:llm';
+  }
+
+  /// 当前设置对应的翻译版本键。
+  String get currentVariantKey => buildVariantKey(
+        mode: aiTranslationMode.value,
+        provider: aiTranslationProvider.value,
+        baiduModelType: aiBaiduModelType.value,
+        localEndpoint: aiLocalEndpoint.value,
+        localModelFile: aiLocalModelFile.value,
+      );
+
+  /// 由版本键推导面向用户的短名（用于字幕后缀）。
+  static String variantDisplayName(String variantKey) {
+    if (variantKey.startsWith('local:gguf:')) {
+      final file = variantKey.substring('local:gguf:'.length);
+      final stem = file.toLowerCase().endsWith('.gguf')
+          ? file.substring(0, file.length - 5)
+          : file;
+      return '本地 $stem';
+    }
+    if (variantKey.startsWith('local:endpoint:')) return '本地兼容服务';
+    if (variantKey == 'local:default' || variantKey == 'local') return '本地模型';
+    if (variantKey == 'baidu:llm') return '百度大模型';
+    if (variantKey == 'baidu:nmt') return '百度通用';
+    if (variantKey == 'baidu') return '百度翻译';
+    if (variantKey == 'azure') return '微软 Azure';
+    return variantKey;
+  }
+
+  /// 把版本键转成安全的文件名片段（冒号、斜杠等一律替换，长度封顶）。
+  static String variantFileToken(String variantKey) {
+    final token = variantKey
+        .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+        .replaceAll(RegExp(r'_+'), '_');
+    return token.length > 48 ? token.substring(0, 48) : token;
+  }
+
+  /// 当前配置对应的翻译方式短名（含具体本地模型名）。
+  String get currentVariantLabel {
+    final key = currentVariantKey;
+    if (key.startsWith('local:gguf:')) return variantDisplayName(key);
+    if (key.startsWith('local:endpoint:')) {
+      final ep = LocalTranslationEngine.normalizeEndpoint(aiLocalEndpoint.value);
+      final host = ep.replaceFirst(RegExp(r'^https?://'), '').replaceFirst(RegExp(r'/v1$'), '');
+      return '本地服务 $host';
+    }
+    return variantDisplayName(key);
+  }
 
   /// 根据全局配置动态构建当前选中的翻译引擎。
   TranslationEngine getActiveEngine() {
@@ -172,18 +278,34 @@ class TranslationService {
 
   // ------------------------------------------------------------------ 缓存管理
 
-  /// 生成翻译缓存的存储文件名。
-  ///
-  /// [sourceKey]: 视频标识（文件路径或流地址）。
-  /// [sourceType]: 字幕来源（如 `builtin_0` 或 `asr_tiny`）。
+  /// 新版翻译缓存文件名：版本键参与命名与哈希，不同本地模型 / 服务地址互不覆盖。
   String _generateCacheFileName({
+    required String sourceKey,
+    required String sourceType,
+    required String targetLang,
+    required String variantKey,
+  }) {
+    final cleanName = _extractCleanBaseName(sourceKey);
+    final hash = md5
+        .convert(utf8.encode('$sourceKey#$sourceType#$variantKey'))
+        .toString()
+        .substring(0, 8);
+    return 'trans_${cleanName}_${sourceType}_${targetLang}_'
+        '${variantFileToken(variantKey)}_$hash.json';
+  }
+
+  /// 旧版文件名（只有粗粒度 engineId，用于兼容历史缓存与旧数据读取）。
+  String _legacyCacheFileName({
     required String sourceKey,
     required String sourceType,
     required String targetLang,
     required String engineId,
   }) {
     final cleanName = _extractCleanBaseName(sourceKey);
-    final hash = md5.convert(utf8.encode('$sourceKey#$sourceType')).toString().substring(0, 8);
+    final hash = md5
+        .convert(utf8.encode('$sourceKey#$sourceType'))
+        .toString()
+        .substring(0, 8);
     return 'trans_${cleanName}_${sourceType}_${targetLang}_${engineId}_$hash.json';
   }
 
@@ -195,12 +317,17 @@ class TranslationService {
   }
 
   /// 保存翻译结果到磁盘缓存。
+  ///
+  /// 新版调用方应传入 [variantKey]（来自 [currentVariantKey]）与 [variantLabel]，
+  /// 这样同一视频同一原文不同翻译方式可以并存；省略时按 [engineId] 兼容旧行为。
   Future<void> saveTranslationCache({
     required String sourceKey,
     required String sourceType,
     required String targetLang,
     required String engineId,
     required List<SubtitleEntry> entries,
+    String? variantKey,
+    String? variantLabel,
   }) async {
     try {
       final dir = NativeFileHelper.desktopSubtitleCacheDir();
@@ -208,20 +335,23 @@ class TranslationService {
         dir.createSync(recursive: true);
       }
 
+      final effectiveKey = variantKey ?? engineId;
       final fileName = _generateCacheFileName(
         sourceKey: sourceKey,
         sourceType: sourceType,
         targetLang: targetLang,
-        engineId: engineId,
+        variantKey: effectiveKey,
       );
       final file = File('${dir.path}${Platform.pathSeparator}$fileName');
 
       final data = {
-        'version': 1,
+        'version': 2,
         'sourceKey': sourceKey,
         'sourceType': sourceType,
         'targetLang': targetLang,
         'engineId': engineId,
+        'variantKey': effectiveKey,
+        'variantLabel': variantLabel ?? variantDisplayName(effectiveKey),
         'createdAt': DateTime.now().toIso8601String(),
         'entries': entries.map((e) => e.toJson()).toList(growable: false),
       };
@@ -231,57 +361,146 @@ class TranslationService {
   }
 
   /// 加载磁盘中的翻译缓存。
+  ///
+  /// 优先精确命中 [variantKey]；找不到时回退到 [engineId] 对应的旧版缓存，
+  /// 保证老用户升级后仍能直接读到之前的译文。
   Future<List<SubtitleEntry>?> loadTranslationCache({
     required String sourceKey,
     required String sourceType,
     required String targetLang,
     required String engineId,
+    String? variantKey,
   }) async {
     try {
       final dir = NativeFileHelper.desktopSubtitleCacheDir();
       if (!dir.existsSync()) return null;
 
-      final fileName = _generateCacheFileName(
-        sourceKey: sourceKey,
-        sourceType: sourceType,
-        targetLang: targetLang,
-        engineId: engineId,
-      );
-      final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-      if (!await file.exists()) return null;
+      final effectiveKey = variantKey ?? engineId;
+      final candidates = <String>[
+        _generateCacheFileName(
+          sourceKey: sourceKey,
+          sourceType: sourceType,
+          targetLang: targetLang,
+          variantKey: effectiveKey,
+        ),
+        if (variantKey != null)
+          _legacyCacheFileName(
+            sourceKey: sourceKey,
+            sourceType: sourceType,
+            targetLang: targetLang,
+            engineId: engineId,
+          ),
+      ];
 
-      final content = await file.readAsString();
-      final Map<String, dynamic> data = jsonDecode(content);
-      final rawList = data['entries'] as List<dynamic>?;
-      if (rawList == null || rawList.isEmpty) return null;
-
-      return rawList.map((j) => SubtitleEntry.fromJson(j as Map<String, dynamic>)).toList();
+      for (final name in candidates) {
+        final file = File('${dir.path}${Platform.pathSeparator}$name');
+        if (!await file.exists()) continue;
+        final entries = _parseCacheEntries(file);
+        if (entries != null && entries.isNotEmpty) return entries;
+      }
+      return null;
     } catch (_) {
       return null;
     }
   }
 
+  /// 扫描这个视频在磁盘上的全部翻译缓存（含不同模型 / 服务商的历史版本）。
+  Future<List<TranslationCacheInfo>> listTranslationCaches(String sourceKey) async {
+    final result = <TranslationCacheInfo>[];
+    try {
+      final dir = NativeFileHelper.desktopSubtitleCacheDir();
+      if (!dir.existsSync()) return result;
+      final cleanName = _extractCleanBaseName(sourceKey);
+      final prefix = 'trans_${cleanName}_';
+      final seen = <String>{};
+
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File || !entity.path.endsWith('.json')) continue;
+        final name = entity.uri.pathSegments.last;
+        if (!name.startsWith(prefix)) continue;
+
+        try {
+          final decoded = jsonDecode(await entity.readAsString());
+          if (decoded is! Map<String, dynamic>) continue;
+          final storedKey = decoded['sourceKey'] as String?;
+          if (storedKey == null || !SubtitleGenerator.isSameVideoPath(storedKey, sourceKey)) {
+            continue;
+          }
+          final srcType = decoded['sourceType'] as String?;
+          final lang = decoded['targetLang'] as String?;
+          final rawList = decoded['entries'] as List<dynamic>?;
+          if (srcType == null || lang == null || rawList == null || rawList.isEmpty) {
+            continue;
+          }
+          final entries = rawList
+              .map((j) => SubtitleEntry.fromJson(j as Map<String, dynamic>))
+              .toList();
+          final vKey = (decoded['variantKey'] as String?) ??
+              (decoded['engineId'] as String?) ??
+              'unknown';
+          final label = (decoded['variantLabel'] as String?) ?? variantDisplayName(vKey);
+          final info = TranslationCacheInfo(
+            filePath: entity.path,
+            sourceKey: storedKey,
+            sourceType: srcType,
+            targetLang: lang,
+            variantKey: vKey,
+            variantLabel: label,
+            entries: entries,
+            createdAt: decoded['createdAt'] as String?,
+          );
+          if (seen.add(info.versionId)) result.add(info);
+        } catch (_) {
+          continue;
+        }
+      }
+    } catch (_) {}
+    result.sort((a, b) => (b.createdAt ?? '').compareTo(a.createdAt ?? ''));
+    return result;
+  }
+
+  /// 兼容读取新旧两种缓存 JSON 格式（旧版直接存 List，新版存 Map）。
+  List<SubtitleEntry>? _parseCacheEntries(File file) {
+    final decoded = jsonDecode(file.readAsStringSync());
+    final rawList = decoded is List<dynamic>
+        ? decoded
+        : (decoded is Map<String, dynamic> ? decoded['entries'] as List<dynamic>? : null);
+    if (rawList == null || rawList.isEmpty) return null;
+    return rawList.map((j) => SubtitleEntry.fromJson(j as Map<String, dynamic>)).toList();
+  }
+
   /// 删除指定源与语言的翻译缓存。
+  ///
+  /// 传入 [variantKey] 时只删该翻译方式；不传时按 [engineId] 清理对应新旧缓存。
   Future<void> deleteTranslationCache({
     required String sourceKey,
     required String sourceType,
     String? targetLang,
     String? engineId,
+    String? variantKey,
   }) async {
     try {
       final dir = NativeFileHelper.desktopSubtitleCacheDir();
       if (!dir.existsSync()) return;
 
       if (targetLang != null && engineId != null) {
-        final fileName = _generateCacheFileName(
-          sourceKey: sourceKey,
-          sourceType: sourceType,
-          targetLang: targetLang,
-          engineId: engineId,
-        );
-        final file = File('${dir.path}${Platform.pathSeparator}$fileName');
-        if (await file.exists()) {
-          await file.delete();
+        final names = <String>[
+          _generateCacheFileName(
+            sourceKey: sourceKey,
+            sourceType: sourceType,
+            targetLang: targetLang,
+            variantKey: variantKey ?? engineId,
+          ),
+          _legacyCacheFileName(
+            sourceKey: sourceKey,
+            sourceType: sourceType,
+            targetLang: targetLang,
+            engineId: engineId,
+          ),
+        ];
+        for (final name in names) {
+          final file = File('${dir.path}${Platform.pathSeparator}$name');
+          if (await file.exists()) await file.delete();
         }
       } else {
         final cleanName = _extractCleanBaseName(sourceKey);
