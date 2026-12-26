@@ -1,4 +1,5 @@
 pluginManagement {
+    val useCnMirrors = System.getenv("PFLX_USE_CN_MIRROR")?.lowercase() != "false"
     val flutterSdkPath =
         run {
             val properties = java.util.Properties()
@@ -11,10 +12,12 @@ pluginManagement {
     includeBuild("$flutterSdkPath/packages/flutter_tools/gradle")
 
     repositories {
-        // 国内镜像（加速插件下载），原源作为兜底保留
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/central") }
-        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
+        // 国内镜像仅本地开发启用；CI 设置 PFLX_USE_CN_MIRROR=false 直连官方源
+        if (useCnMirrors) {
+            maven { url = uri("https://maven.aliyun.com/repository/google") }
+            maven { url = uri("https://maven.aliyun.com/repository/central") }
+            maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
+        }
         google()
         mavenCentral()
         gradlePluginPortal()

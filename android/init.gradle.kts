@@ -6,12 +6,16 @@ val nonProxy = "localhost|127.*|[::1]|*.aliyun.com|maven.aliyun.com|*.flutter-io
 System.setProperty("http.nonProxyHosts", nonProxy)
 System.setProperty("https.nonProxyHosts", nonProxy)
 
-val domesticMirrorUrls = listOf(
-    "https://maven.aliyun.com/repository/gradle-plugin",
-    "https://maven.aliyun.com/repository/google",
-    "https://maven.aliyun.com/repository/central",
-    "https://storage.flutter-io.cn/download.flutter.io",
-)
+val domesticMirrorUrls = if (System.getenv("PFLX_USE_CN_MIRROR")?.lowercase() == "false") {
+    emptyList()
+} else {
+    listOf(
+        "https://maven.aliyun.com/repository/gradle-plugin",
+        "https://maven.aliyun.com/repository/google",
+        "https://maven.aliyun.com/repository/central",
+        "https://storage.flutter-io.cn/download.flutter.io",
+    )
+}
 
 fun RepositoryHandler.prependDomesticMirrors() {
     val existingUrls = mapNotNull { (it as? MavenArtifactRepository)?.url?.toString()?.trimEnd('/') }.toSet()

@@ -167,11 +167,31 @@ runs:
         $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         [System.IO.File]::WriteAllText("$zip.sha256", "$hash  $name" + [Environment]::NewLine)
 
+    - name: Select Gradle wrapper distribution source
+      shell: pwsh
+      env:
+        PFLX_USE_CN_MIRROR: 'false'
+      run: |
+        if ($env:PFLX_USE_CN_MIRROR -ne 'false') { exit 0 }
+        $path = 'android/gradle/wrapper/gradle-wrapper.properties'
+        $content = Get-Content -Raw -Encoding UTF8 -LiteralPath $path
+        $mirror = 'mirrors.cloud.tencent.com/gradle/'
+        if ($content -notmatch [regex]::Escape($mirror)) {
+          Write-Output 'Gradle wrapper already uses services.gradle.org.'
+          exit 0
+        }
+        $updated = $content.Replace($mirror, 'services.gradle.org/distributions/')
+        [System.IO.File]::WriteAllText((Join-Path (Get-Location) $path), $updated, (New-Object System.Text.UTF8Encoding -ArgumentList $false))
+        Write-Output 'gradle-wrapper.properties now points to services.gradle.org.'
+
     - name: Build signed Android universal APK
       shell: pwsh
       env:
         RELEASE_VERSION: ${{ steps.version.outputs.version }}
         BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        FLUTTER_STORAGE_BASE_URL: https://storage.googleapis.com
+        PUB_HOSTED_URL: https://pub.dev
+        PFLX_USE_CN_MIRROR: 'false'
       run: |
         flutter build apk --release "--build-name=$env:RELEASE_VERSION" "--build-number=$env:BUILD_NUMBER"
         if ($LASTEXITCODE -ne 0) { throw 'Flutter Android build failed.' }
@@ -193,6 +213,9 @@ runs:
       env:
         RELEASE_VERSION: ${{ steps.version.outputs.version }}
         BUILD_NUMBER: ${{ steps.version.outputs.build_number }}
+        FLUTTER_STORAGE_BASE_URL: https://storage.googleapis.com
+        PUB_HOSTED_URL: https://pub.dev
+        PFLX_USE_CN_MIRROR: 'false'
       run: |
         flutter build apk --split-per-abi --release "--build-name=$env:RELEASE_VERSION" "--build-number=$env:BUILD_NUMBER"
         if ($LASTEXITCODE -ne 0) { throw 'Flutter Android split APK build failed.' }

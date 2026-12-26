@@ -1,20 +1,26 @@
+// 国内镜像仅本地开发启用；CI（海外 runner）设置 PFLX_USE_CN_MIRROR=false 直连官方源
+val useCnMirrors = System.getenv("PFLX_USE_CN_MIRROR")?.lowercase() != "false"
+
 allprojects {
     buildscript {
         repositories {
-            maven { url = uri("https://maven.aliyun.com/repository/google") }
-            maven { url = uri("https://maven.aliyun.com/repository/central") }
-            maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
-            maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+            if (useCnMirrors) {
+                maven { url = uri("https://maven.aliyun.com/repository/google") }
+                maven { url = uri("https://maven.aliyun.com/repository/central") }
+                maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
+                maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+            }
             google()
             mavenCentral()
         }
     }
     repositories {
-        // 国内镜像（加速首次构建），原源作为兜底保留
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/central") }
-        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
-        maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+        if (useCnMirrors) {
+            maven { url = uri("https://maven.aliyun.com/repository/google") }
+            maven { url = uri("https://maven.aliyun.com/repository/central") }
+            maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
+            maven { url = uri("https://storage.flutter-io.cn/download.flutter.io") }
+        }
         google()
         mavenCentral()
     }

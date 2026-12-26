@@ -115,11 +115,6 @@ dist/
 **/linux/flutter/[gG]enerated[pP]lugin[rR]egistrant.*
 **/linux/flutter/generated_plugins.cmake
 
-# Exceptions to above rules
-!**/android/gradlew
-!**/android/gradlew.bat
-!**/android/**/gradle-wrapper.jar
-
 # Symbolication related
 app.*.symbols
 
